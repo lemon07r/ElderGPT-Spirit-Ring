@@ -1,15 +1,13 @@
-[h1]ElderGPT Spirit Ring 0.11.0 — AFNM 0.7.17[/h1]
+[h1]ElderGPT Spirit Ring 0.12.0 — AFNM 0.7.23[/h1]
 [i]A read-only, context-aware AI advisor inside Ascend From Nine Mountains.[/i]
 
 Bring your own OpenAI-compatible or Anthropic model and ask for advice without leaving the game. ElderGPT reads the current run through the official ModAPI, builds a focused context snapshot, and adds relevant game-mechanics guidance to each conversation.
 
-[h2]What's new in 0.11.0[/h2]
+[h2]What's new in 0.12.0[/h2]
 [list]
-[*][b]Consult the records[/b] — compatible models can look up items, techniques, buffs, monsters, recipes and breakthroughs, plus your full inventory with item details. Expand the lookup row to see what was consulted.
-[*][b]Player notes[/b] — ask the Elder to remember a preference, or add/edit/delete notes in Settings. Notes carry across chats (30 notes, 500 characters each).
-[*][b]Cheaper/faster repeated replies where supported[/b] — stable prompts and Anthropic caching hints help providers reuse context. Actual savings and cache hits vary.
-[*][b]Stop, Retry and long-answer fixes[/b] — stop while keeping partial text, retry a failed turn without duplicating it, and let long live replies continue while data keeps arriving.
-[*][b]Better model compatibility[/b] — bounded connection retries and parameter fallbacks; rejected tools fall back to ordinary chat. Temperature is optional, not forced on reasoning models.
+[*][b]Updated for AFNM 0.7.23[/b] — refreshed combat, Battles, crafting, forging, and progression knowledge for 0.7.18–0.7.23 mechanics.
+[*][b]Richer live context[/b] — reads extra flames, equipment attunements and corruption, Body Forging stat forging and Meridian Opening awakenings, active Battles state, and expanded combat stats (`temphp`, `barrierDR`, `overcrit`, `qiDroplets`).
+[*][b]Physical stat records lookup[/b] — compatible models can now inspect `physical_stats` scaling, forging thresholds, and awakening paths.
 [/list]
 
 [h2]Highlights[/h2]

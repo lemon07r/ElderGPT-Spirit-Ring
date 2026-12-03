@@ -1,6 +1,6 @@
 import type { RootState } from 'afnm-types';
 
-// AFNM 0.7.17 exposes modAPI.getGameStateSnapshot() and modAPI.subscribe().
+// AFNM 0.7.23 exposes modAPI.getGameStateSnapshot() and modAPI.subscribe().
 // The modAPI path
 // is the default; window.gameStore is kept only as a last-resort fallback.
 
@@ -33,7 +33,7 @@ export function readGameStateSnapshot(): RootState | null {
     return null;
   }
 
-  // Official read-only snapshot is the default in AFNM 0.7.17.
+  // Official read-only snapshot is the default in AFNM 0.7.23.
   try {
     if (typeof window.modAPI?.getGameStateSnapshot === 'function') {
       return window.modAPI.getGameStateSnapshot();
@@ -56,7 +56,7 @@ export function subscribeToGameState(listener: () => void): () => void {
     return () => {};
   }
 
-  // Official subscription is the default in AFNM 0.7.17.
+  // Official subscription is the default in AFNM 0.7.23.
   try {
     if (typeof window.modAPI?.subscribe === 'function') {
       return window.modAPI.subscribe(listener);

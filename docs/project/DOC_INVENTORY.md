@@ -3,7 +3,7 @@ title: Documentation Inventory
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-10-23
+last_verified: 2026-12-03
 source_of_truth: repository markdown file inventory
 review_cycle_days: 30
 related_files: AGENTS.md,docs/reference/AFNM_MODDING.md,scripts/docs/generate-inventory.js
@@ -11,19 +11,19 @@ related_files: AGENTS.md,docs/reference/AFNM_MODDING.md,scripts/docs/generate-in
 
 # Documentation Inventory
 
-Generated on: 2026-10-23
+Generated on: 2026-12-03
 
 ## Summary
 
 | Category | Count |
 |---|---|
-| project | 12 |
+| project | 13 |
 | dev-request | 0 |
 | project-meta | 0 |
 | history | 0 |
 | reference | 1 |
 | root-or-other | 3 |
-| total | 16 |
+| total | 17 |
 
 ## Authoritative Docs
 
@@ -38,6 +38,7 @@ Generated on: 2026-10-23
 | `docs/project/RELEASE_NOTES_0.10.0.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_NOTES_0.11.0.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_NOTES_0.11.1.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
+| `docs/project/RELEASE_NOTES_0.12.0.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_NOTES_0.9.0.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_PROCESS.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/UI_ARCHITECTURE.md` | project | active | true | eldergpt-maintainers | keep-authoritative |

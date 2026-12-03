@@ -3,7 +3,7 @@ title: Live Game Testing
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-10-22
+last_verified: 2026-12-03
 source_of_truth: scripts/installed-game-runtime.js,scripts/runtime/lookup-check.ts,scripts/runtime/lookup-browser.ts + installed AFNM runtime
 review_cycle_days: 21
 related_files: scripts/installed-game-runtime.js,scripts/runtime/lookup-check.ts,scripts/runtime/lookup-browser.ts,package.json,scripts/ui/agent-browser-harness.tsx,docs/project/RELEASE_PROCESS.md
@@ -67,7 +67,7 @@ decode errors; reports retain renderer errors rather than claiming full UI cover
 
 `en-audit.json` and `de-audit.json` record raw names, translated names, complete
 tool outputs, per-call milliseconds/characters, failures, and IPC/error diagnostics.
-Assertions cover 2–4 sampled entries in each of 17 populated categories: search by
+Assertions cover 2–4 sampled entries in each of 18 populated categories: search by
 key and translated name, get headers, readable tags/objects, 8,000-character search
 and player caps / 6,000-character entry cap, and unchanged snapshots. German is
 selected through the game's isolated `GameLanguage`/`languageManuallySet` sticky

@@ -625,4 +625,58 @@ describe('extractContext', () => {
     expect(extractContext({ ...snapshot, sect: undefined } as unknown as RootState).sect).toBeNull();
     expect(extractContext(null).sect).toBeNull();
   });
+
+  it('extracts extra flames, forged stats, meridian awakenings, and active battles', () => {
+    const snapshot = createSnapshot({
+      breakthrough: {
+        bodyForging: {
+          forging: { count: 2, forgedStats: { muscles: true, eyes: true, flesh: false } },
+        },
+        greaterMeridianOpening: {
+          open: true,
+          count: 1,
+          opened: { eyes: 'Heavenjudging Eyes' },
+        },
+      } as unknown as RootState['breakthrough'],
+      battles: {
+        encounter: 'Sect Raid',
+        realm: 'coreFormation',
+        formation: {},
+        savedFormations: [],
+        loadouts: {},
+        playerArts: { attack: 'Sword Volley' },
+        active: {
+          id: 'b1',
+          settled: false,
+          initial: { seed: 1, encounter: { name: 'Sect Raid' }, formation: {}, roster: [], enemies: {} },
+        },
+        cleared: ['Skirmish 1'],
+      } as unknown as RootState['battles'],
+    });
+    snapshot.player.player.extraFlames = [{ name: 'Purifying Flame' }];
+
+    const context = extractContext(snapshot);
+    expect(context.status).toBe('Battle');
+    expect(context.equipment.map((e) => e.slot)).toContain('Extra Flame 1');
+    expect(context.forging).toEqual({
+      forgedStats: ['muscles', 'eyes'],
+      awakenings: { eyes: 'Heavenjudging Eyes' },
+    });
+    expect(context.battle).toEqual(
+      expect.objectContaining({
+        active: true,
+        encounter: 'Sect Raid',
+        realm: 'coreFormation',
+        clearedCount: 1,
+        playerArts: { attack: 'Sword Volley' },
+      }),
+    );
+
+    const prompt = formatGameState(context);
+    expect(prompt).toContain('[Extra Flame 1] Purifying Flame');
+    expect(prompt).toContain('Forged Stats: muscles, eyes');
+    expect(prompt).toContain('Awakenings: eyes=Heavenjudging Eyes');
+    expect(prompt).toContain('=== BATTLE ===');
+    expect(prompt).toContain('Encounter: Sect Raid (coreFormation; active; cleared=1)');
+  });
 });

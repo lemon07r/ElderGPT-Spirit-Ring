@@ -62,6 +62,26 @@ export function buildEquipmentPiece(
   if (full?.rarity) extras.rarity = full.rarity;
   if (full?.realm && full.realm !== 'any') extras.realm = full.realm;
   const augment = full?.harmonyAugment ?? desc.harmonyAugment;
+  const rawAttunements = full?.attunements ?? desc.attunements ?? [];
+  const attunements = rawAttunements
+    .map((entry) =>
+      entry.technique && entry.mastery
+        ? `${entry.technique} (${entry.mastery})`
+        : entry.technique || entry.mastery || '',
+    )
+    .filter(Boolean);
+  const rawCorruption =
+    desc.corruption === null
+      ? null
+      : full?.corruption !== undefined
+        ? full.corruption
+        : desc.corruption;
+  const corruption =
+    rawCorruption === null || rawCorruption === undefined
+      ? null
+      : typeof rawCorruption === 'string'
+        ? rawCorruption
+        : asDisplayString(rawCorruption.name) || null;
 
   return {
     slot,
@@ -69,6 +89,8 @@ export function buildEquipmentPiece(
     enchantment: desc.enchantment?.kind ?? null,
     harmonyType: (augment?.type as RecipeHarmonyType | undefined) ?? null,
     harmonyQuality: augment?.quality ?? null,
+    attunements,
+    corruption,
     stats: nonZeroMap(stats),
     buffs,
     extras,

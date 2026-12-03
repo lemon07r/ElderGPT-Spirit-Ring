@@ -22,7 +22,7 @@ export function selectKnowledge(context: GameContext, tokenBudget: number): stri
   tryAdd(sections, GAME_OVERVIEW, budget);
 
   // Status-driven primary knowledge
-  if (context.status === 'InCombat') {
+  if (context.status === 'InCombat' || context.status === 'Battle') {
     tryAdd(sections, COMBAT_KNOWLEDGE, budget);
     // Stat formulas are useful for combat math
     tryAdd(sections, STAT_FORMULAS, budget);
@@ -38,14 +38,14 @@ export function selectKnowledge(context: GameContext, tokenBudget: number): stri
   }
 
   // Secondary: if budget remains, add complementary knowledge
-  if (context.status === 'InCombat') {
+  if (context.status === 'InCombat' || context.status === 'Battle') {
     tryAdd(sections, CULTIVATION_KNOWLEDGE, budget);
   }
   if (context.status === 'Crafting') {
     tryAdd(sections, CULTIVATION_KNOWLEDGE, budget);
   }
   // If idle but combat data visible, add combat knowledge
-  if (context.combat && context.status !== 'InCombat') {
+  if (context.combat && context.status !== 'InCombat' && context.status !== 'Battle') {
     tryAdd(sections, COMBAT_KNOWLEDGE, budget);
   }
   if (context.crafting && context.status !== 'Crafting') {

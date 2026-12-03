@@ -79,7 +79,11 @@ const sources = () => {
   return cases.map(({ item, raw, expected }) => {
     const result = check('get_game_entry', { category: 'items', key: item });
     const section = result.text.split('\nSources ')[1] ?? '';
-    const expectedLines = [expected, ...(item === 'Flaring Yang Bud' ? ['Spirit Herb Garden: market (itemPool: meridianOpening)'] : [])].sort();
+    const expectedLines = [
+      expected,
+      ...(item === 'Festival Dumpling Ingredients' ? ['Liang Tiao Village: market (itemPool: bodyForging)'] : []),
+      ...(item === 'Flaring Yang Bud' ? ['Spirit Herb Garden: market (itemPool: meridianOpening)'] : []),
+    ].sort();
     const actualLines = section.split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2)).sort();
     const failures: string[] = [];
     if (!raw || !JSON.stringify(raw).includes(item)) failures.push('fixture no longer matches raw game data');

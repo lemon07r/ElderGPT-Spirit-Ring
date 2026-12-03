@@ -18,6 +18,8 @@ export interface EquipmentPiece {
   enchantment: string | null;
   harmonyType: RecipeHarmonyType | null;
   harmonyQuality: number | null;
+  attunements: string[];
+  corruption: string | null;
   stats: Record<string, number> | null;
   buffs: string[];
   extras: Record<string, string | number>;
@@ -100,6 +102,21 @@ export type CoreFormationAltarContext = CoreFormationAltarStats & {
   beatenAltars: string[];
 };
 
+export interface ForgingBreakthroughContext {
+  forgedStats: string[];
+  awakenings: Record<string, string>;
+}
+
+export interface BattleContext {
+  active: boolean;
+  encounter: string | null;
+  realm: string | null;
+  settled: boolean;
+  clearedCount: number;
+  raidId: string | null;
+  playerArts: Record<string, string> | null;
+}
+
 export interface SectContext {
   rank: SectRank;
   vaultSlips: InventoryEntry[];
@@ -153,6 +170,8 @@ export interface GameContext {
   crafting: CraftingContext | null;
   research: ResearchContext;
   coreFormationAltars: CoreFormationAltarContext | null;
+  forging: ForgingBreakthroughContext | null;
+  battle: BattleContext | null;
   soulShardDelve: SoulShardDelveContext | null;
   recentEvents: EventSummaryContext[];
 }

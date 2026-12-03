@@ -3,7 +3,7 @@ title: Context Engine
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-10-22
+last_verified: 2026-12-03
 source_of_truth: src/integration/contextEngine.ts + src/integration/gameState.ts + src/integration/gameLookup.ts + src/ai/knowledge/
 review_cycle_days: 30
 related_files: src/integration/contextEngine.ts,src/integration/gameState.ts,src/integration/gameLookup.ts,src/ai/knowledge/index.ts,src/ai/knowledge/statFormulas.ts,src/ai/messages.ts,src/ui/chatTurn.ts,src/config/settings.ts
@@ -29,8 +29,9 @@ The `GameContext` payload includes:
 
 - **Equipment** (always present): descriptors are resolved with
   `modAPI.utils.getFullItem()` and include crafting `stats`, combat
-  `combatStats`, root stats, buffs, enchantment, rarity/realm, and
-  `harmonyAugment.type`/`quality`.
+  `combatStats`, root stats, buffs, enchantment, rarity/realm,
+  `harmonyAugment.type`/`quality`, `attunements`, and `corruption` (including
+  extra flames).
 
 - **Combat** (when in combat): enemy names/count, player HP/maxHP, selected nonzero `CombatStatsMap` fields (power, defense, dr, barrier, critchance, school boosts/resistances, etc.), spar state. Unified health values are used directly, without a cultivator-resistance conversion.
 

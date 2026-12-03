@@ -195,7 +195,12 @@ function extractSummary(extractDir, gameDir, asarPath) {
       hasCoreFormationAltarStats: gameJs.includes(
         'getCoreFormationAltarStats',
       ),
-      hasSectState: gameJs.includes('populationTarget:') && gameJs.includes('authoredMembers:'),
+      hasSectState: gameJs.includes('authoredMembers:') && gameJs.includes('populationEvents:') && gameJs.includes('disciples:'),
+      hasPhysicalStatsData: gameJs.includes('physicalStats:') && gameJs.includes('forgedStats:'),
+      hasGetPhysicalStatValue: gameJs.includes('getPhysicalStatValue'),
+      hasBattlesSlice: gameJs.includes('learnedPlayerArts') || gameJs.includes('savedFormations:'),
+      hasExtraFlames: gameJs.includes('extraFlames'),
+      hasEquipmentAttunements: gameJs.includes('attunements'),
       hasFocusedQuest: gameJs.includes('focusedQuest'),
       hasTournamentConfigs: gameJs.includes('tournamentConfigs:'),
       hasCaptivatingCadence: gameJs.includes('name:`Captivating Cadence`'),

@@ -10,7 +10,7 @@ test('runtime inspection extracts source files past 2 GiB without media or npx',
   const directory = fs.mkdtempSync(path.join(scratch, 'asar-test-'));
   try {
     const asar = path.join(directory, 'app.asar');
-    const source = '{"version":"0.7.17-test"}';
+    const source = '{"version":"0.7.23-test"}';
     const offset = 2 ** 31 + 128;
     const header = Buffer.from(JSON.stringify({ files: {
       'package.json': { size: Buffer.byteLength(source), offset: String(offset) },

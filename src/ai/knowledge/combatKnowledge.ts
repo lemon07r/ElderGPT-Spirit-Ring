@@ -1,30 +1,24 @@
 export const COMBAT_KNOWLEDGE = `\
-=== COMBAT SYSTEM (AFNM 0.7.17) ===
+=== COMBAT SYSTEM (AFNM 0.7.23) ===
 
-Combat executes ordered stances. The runtime determines technique-slot capacity
-from cultivation realm; the live STANCES section reports the current capacity.
-When suggesting a build, respect opener/finisher rules and technique instance
-limits shown by the game, and fill available slots only when the player owns
-suitable techniques.
+Combat executes ordered stances (with Timeline controls in Manual mode and
+completed-fight replays). The runtime determines technique-slot capacity from
+cultivation realm; the live STANCES section reports the current capacity. Respect
+opener/finisher rules, instance limits, and the 5-stack mastery cap.
 
-Damage, barrier, healing, buffs, technique timing, party members, auto-use
-items, and enemy state interact dynamically. Use the live player/enemy stats and
-do not claim exact damage without all operands.
+Damage, barrier, temporary health, healing, buffs, technique timing, party
+members, auto-use items, and enemy state interact dynamically. Missing Qi
+Droplets incur barrier debt proportional to Max Barrier that must be repaid via
+barrier generation before taking new debt. After round 100, Desperation ramps
+damage while healing, barrier, and temporary-health gains decay progressively.
 
-Player and enemy health use the unified health system. Cultivator resistance
-has been removed: do not apply the old player/enemy health conversion or an
-extra cultivator-resistance factor. School resistances and toxicity resistance
-are separate stats and still exist. Protection is a raw stat, not a percentage.
+Player and enemy health use the unified health system (cultivator resistance is
+removed). Protection is a raw stat, not a percentage. Sparring scales both sides
+and equipped gear bonuses down to the lower fighter's realm and stage.
 
-Current buff timing supports combat start, round start, before-technique,
-after-technique, stack-gain, and end-of-round effects. True, corrupt, disruption,
-and normal damage may follow different mitigation paths; avoid reducing those
-paths to an unverified one-line formula.
+Stance rules and lifeform conditional cycles support health, Total Health,
+Temporary Health, Enemy Barrier, My Current Realm, Active Pill Effects, and
+mastery-granted buff conditions, with per-stance-index use limits.
 
-The current combat auto-use loadout uses structured rule blocks and per-slot
-limits. It is separate from crafting auto-use.
-
-Tournaments use seeded brackets and placement rewards, with combat and/or
-crafting rounds defined by the tournament. Health and between-round pill buffs
-can carry forward. Crafting matches compare quality stars, not raw Completion
-alone. Do not assume the old participant-pool model or a universal round count.`;
+Battles is a separate real-time autobattler mode unlocked at Inner Disciple,
+using formations, battle arts, and battle treasures.`;

@@ -12,7 +12,7 @@
   <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3701616500">
     <img src="https://img.shields.io/badge/Steam_Workshop-Subscribe-1b2838?logo=steam&logoColor=white" alt="Steam Workshop" />
   </a>
-  <img src="https://img.shields.io/badge/AFNM-0.7.17-blue" alt="Game Version" />
+  <img src="https://img.shields.io/badge/AFNM-0.7.23-blue" alt="Game Version" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License" />
 </p>
 
@@ -22,8 +22,8 @@ Want advice without tabbing out to a browser? ElderGPT Spirit Ring reads your li
 
 It is **read-only by design**: it does not automate combat, spend resources, or make choices for you.
 
-**Release 0.11.0 targets AFNM 0.7.17.** See the
-[release notes](docs/project/RELEASE_NOTES_0.11.0.md) for provider smoke results and known limits.
+**Release 0.12.0 targets AFNM 0.7.23.** See the
+[release notes](docs/project/RELEASE_NOTES_0.12.0.md) for compatibility updates and runtime verification.
 
 ## Features
 
@@ -35,11 +35,13 @@ It is **read-only by design**: it does not automate combat, spend resources, or 
 - 📝 **Player notes** — keep global preferences across chats; edit/delete them in
   Settings, or explicitly ask the Elder to remember something (up to 30 notes,
   500 characters each).
-- 🧠 **Focused game knowledge** — compact, verified crafting, combat, and cultivation guidance follows your current activity, including nine harmonies, unified health, and the new crafting cost stats.
-- 🎯 **Live 0.7.17 context** — advice includes resolved harmony-augmented
-  equipment, selected crafting harmony/state, crafting auto-use, research,
-  Core Formation altar rewards, soul-shard delve progression, focused quests,
-  translated event history, and a compact sect rank/slips/missions/services summary.
+- 🧠 **Focused game knowledge** — compact, verified crafting, combat, battles, and cultivation guidance follows your current activity, including nine harmonies, unified health, stat forging, and the 0.7.23 mechanics.
+- 🎯 **Live 0.7.23 context** — advice includes resolved harmony-augmented,
+  attuned, and corrupted equipment (plus extra flames), Body Forging stat
+  forging and Meridian Opening awakenings, active Battles state, selected
+  crafting harmony/state, crafting auto-use, research, Core Formation altar
+  rewards, soul-shard delve progression, focused quests, translated event
+  history, and a compact sect rank/slips/missions/services summary.
 - 📊 **Smarter context and caching** — compacts long chats using reported usage
   when available. Stable prompts and Anthropic cache hints can make repeated
   replies cheaper/faster where your provider supports caching; savings vary.

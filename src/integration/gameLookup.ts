@@ -6,7 +6,7 @@ export const GAME_DATA_CATEGORIES = [
   'items', 'techniques', 'buffs', 'monsters', 'quests', 'locations',
   'crafting_techniques', 'recipes', 'breakthroughs', 'manuals', 'destinies',
   'enchantments', 'characters', 'guilds', 'mystical_regions', 'harmonies',
-  'mines', 'soul_shard_delves',
+  'mines', 'soul_shard_delves', 'physical_stats',
 ] as const;
 export type GameDataCategory = typeof GAME_DATA_CATEGORIES[number];
 export const PLAYER_DETAIL_SECTIONS = ['inventory', 'techniques', 'crafting_techniques'] as const;
@@ -24,14 +24,14 @@ export const REGISTRY_KEYS = {
   recipes: 'researchableMap', breakthroughs: 'breakthroughs', manuals: 'manuals',
   destinies: 'destinies', enchantments: 'enchantments', characters: 'characters',
   guilds: 'guilds', mystical_regions: 'mysticalRegionDefinitions', harmonies: 'harmonyConfigs',
-  mines: 'mineConfigs', soul_shard_delves: 'soulShardDelves',
+  mines: 'mineConfigs', soul_shard_delves: 'soulShardDelves', physical_stats: 'physicalStats',
 } as const;
 const SINGULAR: Record<GameDataCategory, string> = {
   items: 'item', techniques: 'technique', buffs: 'buff', monsters: 'monster', quests: 'quest',
   locations: 'location', crafting_techniques: 'crafting technique', recipes: 'recipe',
   breakthroughs: 'breakthrough', manuals: 'manual', destinies: 'destiny', enchantments: 'enchantment',
   characters: 'character', guilds: 'guild', mystical_regions: 'mystical region', harmonies: 'harmony',
-  mines: 'mine', soul_shard_delves: 'soul shard delve',
+  mines: 'mine', soul_shard_delves: 'soul shard delve', physical_stats: 'physical stat',
 };
 const TRUNCATED = '\n[Truncated; request a specific entry or section for more detail.]';
 const OMIT_FIELD = /icon|image|portrait|sprite|texture|vfx|sfx|audio|sound|music|ambience|animation|colour|color/i;

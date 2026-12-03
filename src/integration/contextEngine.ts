@@ -9,11 +9,13 @@ import type {
 import { readSettingsSnapshot, type MemoryNote } from '../config/settings';
 import { getGameStateSource, readGameStateSnapshot } from './gameState';
 import type {
+  BattleContext,
   CombatContext,
   CraftingContext,
   CoreFormationAltarContext,
   EquipmentPiece,
   EventSummaryContext,
+  ForgingBreakthroughContext,
   GameContext,
   InventoryEntry,
 } from './contextTypes';
@@ -47,6 +49,8 @@ const DEFAULT_CONTEXT: GameContext = {
   activeEvent: false, flagCount: 0, combat: null, crafting: null,
   research: { queue: [], glyphs: [] },
   coreFormationAltars: null,
+  forging: null,
+  battle: null,
   soulShardDelve: null, recentEvents: [],
 };
 
@@ -81,9 +85,10 @@ function getItemDatabase(): Record<string, Item> | null {
 }
 
 const COMBAT_STAT_KEYS: (keyof CombatStatsMap)[] = [
-  'maxhp', 'hp', 'maxbarrier', 'barrier', 'power', 'artefactpower',
-  'defense', 'protection', 'dr', 'barrierMitigation', 'critchance',
-  'critmultiplier', 'lifesteal', 'vulnerability', 'weakness',
+  'maxhp', 'hp', 'maxbarrier', 'barrier', 'temphp', 'power', 'artefactpower',
+  'defense', 'protection', 'dr', 'barrierDR', 'barrierMitigation', 'critchance',
+  'critmultiplier', 'artefactCritChance', 'overcrit', 'lifesteal',
+  'qiDroplets', 'vulnerability', 'weakness',
   'damageBoost', 'healingBoost', 'barrierBoost',
   'fistBoost', 'blossomBoost', 'weaponBoost', 'cloudBoost', 'bloodBoost', 'celestialBoost',
   'fistResistance', 'blossomResistance', 'weaponResistance', 'cloudResistance', 'bloodResistance', 'celestialResistance',
@@ -126,6 +131,53 @@ function extractCoreFormationAltars(
   }
 }
 
+function extractForgingContext(
+  snapshot: RootState,
+): ForgingBreakthroughContext | null {
+  const forgedMap = snapshot.breakthrough?.bodyForging?.forging?.forgedStats;
+  const forgedStats = forgedMap
+    ? Object.entries(forgedMap)
+        .filter(([, active]) => Boolean(active))
+        .map(([stat]) => stat)
+    : [];
+  const openedMap = snapshot.breakthrough?.greaterMeridianOpening?.opened;
+  const awakenings: Record<string, string> = {};
+  if (openedMap) {
+    for (const [stat, path] of Object.entries(openedMap)) {
+      if (typeof path === 'string' && path.trim()) {
+        awakenings[stat] = path;
+      }
+    }
+  }
+  if (forgedStats.length === 0 && Object.keys(awakenings).length === 0) {
+    return null;
+  }
+  return { forgedStats, awakenings };
+}
+
+function extractBattleContext(snapshot: RootState): BattleContext | null {
+  const battles = snapshot.battles;
+  if (!battles) return null;
+  const hasActive = Boolean(battles.active && !battles.active.settled);
+  const isBattlesScreen = snapshot.screen?.screen === 'battles';
+  if (!hasActive && !battles.raid && !isBattlesScreen) {
+    return null;
+  }
+  const artsEntries = Object.entries(battles.playerArts ?? {}).filter(
+    (entry): entry is [string, string] =>
+      typeof entry[1] === 'string' && entry[1].length > 0,
+  );
+  return {
+    active: hasActive,
+    encounter: battles.active?.initial?.encounter?.name ?? battles.encounter ?? null,
+    realm: battles.realm ?? null,
+    settled: Boolean(battles.active?.settled),
+    clearedCount: battles.cleared?.length ?? 0,
+    raidId: battles.raid?.id ?? null,
+    playerArts: artsEntries.length > 0 ? Object.fromEntries(artsEntries) : null,
+  };
+}
+
 function deriveStatus(snapshot: RootState): string {
   if (
     snapshot.combat.playerState ||
@@ -133,6 +185,7 @@ function deriveStatus(snapshot: RootState): string {
     (typeof window !== 'undefined' && window.modAPI?.combat?.isInCombat?.())
   ) return 'InCombat';
   if (snapshot.crafting.progressState || snapshot.crafting.recipe) return 'Crafting';
+  if (snapshot.battles?.active && !snapshot.battles.active.settled) return 'Battle';
   if (snapshot.gameEvent.gameEvent) return 'Event';
   return 'Idle';
 }
@@ -234,6 +287,11 @@ export function extractContext(snapshot: RootState | null = readGameStateSnapsho
   add('Mount', p.mount);
   add('Cauldron', p.cauldron);
   add('Flame', p.flame);
+  if (p.extraFlames && p.extraFlames.length > 0) {
+    p.extraFlames.forEach((flame, index) => add(`Extra Flame ${index + 1}`, flame));
+  } else if (p.supportFlame) {
+    add('Extra Flame 1', p.supportFlame);
+  }
 
   // Compact lists
   const inventory: InventoryEntry[] = (snapshot.inventory.items ?? []).slice(0, 50)
@@ -318,6 +376,8 @@ export function extractContext(snapshot: RootState | null = readGameStateSnapsho
       glyphs: [...(snapshot.research?.glyphs ?? [])],
     },
     coreFormationAltars: extractCoreFormationAltars(snapshot),
+    forging: extractForgingContext(snapshot),
+    battle: extractBattleContext(snapshot),
     soulShardDelve: extractSoulShardDelve(snapshot),
     recentEvents,
   };
@@ -394,10 +454,12 @@ function formatEquipment(equipment: EquipmentPiece[]): string {
     if (eq.harmonyType && eq.harmonyQuality !== null) {
       header.push(`harmony:${eq.harmonyType} Q${eq.harmonyQuality}`);
     }
+    if (eq.corruption) header.push(`corruption:${eq.corruption}`);
     if (eq.extras.rarity) header.push(`${eq.extras.rarity}`);
     if (eq.extras.realm) header.push(`${eq.extras.realm}`);
     lines.push(header.join(' | '));
     if (eq.stats) lines.push(`  ${Object.entries(eq.stats).map(([k, v]) => `${k}=${v}`).join(', ')}`);
+    if (eq.attunements.length > 0) lines.push(`  attunements: ${eq.attunements.join(', ')}`);
     if (eq.buffs.length > 0) lines.push(`  buffs: ${eq.buffs.join(', ')}`);
     const misc: string[] = [];
     for (const k of ['charisma', 'qiAbsorption', 'speed', 'masteryPoints'] as const) {
@@ -490,6 +552,15 @@ export function formatGameState(context: GameContext): string {
   if (social) lines.push(social);
   const aff = kvLine(context.player.affinities, 'Affinities');
   if (aff) lines.push(aff);
+  if (context.forging) {
+    if (context.forging.forgedStats.length > 0) {
+      lines.push(`Forged Stats: ${context.forging.forgedStats.join(', ')}`);
+    }
+    const awakeningEntries = Object.entries(context.forging.awakenings);
+    if (awakeningEntries.length > 0) {
+      lines.push(`Awakenings: ${awakeningEntries.map(([k, v]) => `${k}=${v}`).join(', ')}`);
+    }
+  }
 
   // Always: equipment (players frequently ask about gear)
   lines.push(formatEquipment(context.equipment));
@@ -497,6 +568,16 @@ export function formatGameState(context: GameContext): string {
   // Activity-specific sections
   if (context.combat) lines.push(formatCombat(context.combat));
   if (context.crafting) lines.push(formatCrafting(context.crafting));
+  if (context.battle) {
+    const b = context.battle;
+    lines.push('', '=== BATTLE ===');
+    const stateLabel = b.active ? 'active' : b.settled ? 'settled' : 'prep';
+    lines.push(`Encounter: ${b.encounter || 'none'} (${b.realm ?? 'unknown'}; ${stateLabel}; cleared=${b.clearedCount})`);
+    if (b.raidId) lines.push(`Raid: ${b.raidId}`);
+    if (b.playerArts) {
+      lines.push(`Player Arts: ${Object.entries(b.playerArts).map(([k, v]) => `${k}=${v}`).join(', ')}`);
+    }
+  }
 
   // Techniques/stances: only when in combat or idle (not during crafting bloat)
   if (context.status !== 'Crafting' && context.techniques.length > 0) {

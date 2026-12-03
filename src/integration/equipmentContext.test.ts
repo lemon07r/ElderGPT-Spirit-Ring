@@ -81,4 +81,52 @@ describe('0.7.6 equipment normalization', () => {
     });
     expect(piece?.buffs).toEqual(['Translated Test Buff']);
   });
+
+  it('extracts attunements and corruption (including null corruption strip)', () => {
+    const fullItem = {
+      name: 'Attuned Robe',
+      kind: 'clothing',
+      attunements: [{ technique: 'Sun Strike', mastery: 'Solar Edge' }],
+      corruption: { name: 'Bloom Corruption' },
+    } as unknown as Item;
+    window.modAPI = {
+      utils: {
+        getFullItem: jest.fn(() => fullItem),
+      },
+    } as unknown as ModAPI;
+
+    const piece = buildEquipmentPiece(
+      'Clothing',
+      { name: 'Attuned Robe' } as ItemDesc,
+      null,
+    );
+    expect(piece?.attunements).toEqual(['Sun Strike (Solar Edge)']);
+    expect(piece?.corruption).toBe('Bloom Corruption');
+
+    const cleansed = buildEquipmentPiece(
+      'Clothing',
+      { name: 'Attuned Robe', corruption: null } as unknown as ItemDesc,
+      {
+        'Attuned Robe': {
+          name: 'Attuned Robe',
+          kind: 'clothing',
+          corruption: null,
+        } as unknown as Item,
+      },
+    );
+    window.modAPI = undefined;
+    const cleansedFallback = buildEquipmentPiece(
+      'Clothing',
+      { name: 'Attuned Robe', corruption: null } as unknown as ItemDesc,
+      {
+        'Attuned Robe': {
+          name: 'Attuned Robe',
+          kind: 'clothing',
+          corruption: { name: 'Bloom Corruption' },
+        } as unknown as Item,
+      },
+    );
+    expect(cleansed).not.toBeNull();
+    expect(cleansedFallback?.corruption).toBeNull();
+  });
 });

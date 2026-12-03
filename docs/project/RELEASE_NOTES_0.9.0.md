@@ -3,7 +3,7 @@ title: Release Notes 0.9.0
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-07-27
+last_verified: 2026-12-03
 source_of_truth: package.json,src/integration,src/ai/knowledge,src/ui
 review_cycle_days: 90
 related_files: package.json,src/integration/contextEngine.ts,src/integration/equipmentContext.ts,src/integration/delveContext.ts

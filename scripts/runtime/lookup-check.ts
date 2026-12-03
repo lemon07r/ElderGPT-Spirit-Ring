@@ -17,9 +17,9 @@ const playerOnly = process.argv.includes('--player-only');
 const tryPlayer = process.argv.includes('--player') || playerOnly;
 // Build-pinned scratch instrumentation, resolved from the real New Game UI
 // handler. Never rewrite the extracted file or replace game initialization.
-const playerSupported = summary.buildVersion === '0.7.17-d8ae6ce';
-const playerHook = `\nwindow.__runtimeCreatePlayer=()=>window.gameStore.dispatch(zLu({newGame:{...window.gameStore.getState().newGame,forename:'Runtime',surname:'Probe'},startingStats:WLu,backgrounds:[],selectedStart:BLu,skipTutorial:false}));
-window.__runtimeSeedItem=()=>window.gameStore.dispatch(L$({name:'Festival Dumpling Ingredients',stacks:3}));\n`;
+const playerSupported = summary.buildVersion === '0.7.23-c7ce6be';
+const playerHook = `\nwindow.__runtimeCreatePlayer=()=>window.gameStore.dispatch(VFd({newGame:{...window.gameStore.getState().newGame,forename:'Runtime',surname:'Probe'},startingStats:{eyes:10,meridians:10,dantian:10,muscles:10,digestion:10,flesh:10},backgrounds:[],selectedStart:HFd,skipTutorial:false}));
+window.__runtimeSeedItem=()=>window.gameStore.dispatch(r1({name:'Festival Dumpling Ingredients',stacks:3}));\n`;
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
   ?? path.join(os.homedir(), '.bun/install/global/node_modules/playwright/index.mjs'));
 const bundle = await Bun.build({ entrypoints: [path.join(project, 'scripts/runtime/lookup-browser.ts')], target: 'browser' });
@@ -93,7 +93,7 @@ try {
           readMods: ['runtime-probe.zip'], fileExists: false, readGlobalModFlags: {}, readCacheFile: null, writeCacheFile: true,
           readStickyState: JSON.stringify({ GameLanguage: language, languageManuallySet: true }), writeStickyState: true,
           extractMod: { success: true, extractedPath: 'runtime-probe' },
-          readModContent: { success: true, folder: 'runtime-probe', content: 'window.AFNMMod={getMetadata:()=>({name:"Runtime Probe",version:"0.0.0",gameVersion:"0.7.17"})};' },
+          readModContent: { success: true, folder: 'runtime-probe', content: 'window.AFNMMod={getMetadata:()=>({name:"Runtime Probe",version:"0.0.0",gameVersion:"0.7.23"})};' },
           readModTranslations: { success: true, translations: [] }, cleanupUnusedModFolders: true,
           listSaves: [], discoverSaveBackupFolders: [], readFighterImports: [], writeError: false,
         });

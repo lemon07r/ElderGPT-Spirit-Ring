@@ -67,6 +67,7 @@ describe('provider-neutral read-only tools', () => {
       monsters: [{ name: 'Moss Rat', drops: [] }],
       breakthroughs: { bodyForging: [{ name: 'Iron Bones', description: 'More power', physicalStats: { strength: 3 } }] },
       researchableMap: { alchemy: [{ name: 'Iron Pill Recipe', kind: 'recipe' }] },
+      physicalStats: { eyes: { scaling: { critchance: { base: 5, percentPerPoint: 1 } } } },
     });
     const byKey = runTool('get_game_entry', { category: 'items', key: 'iron' }, data);
     expect(byKey).toEqual(runTool('get_game_entry', { category: 'items', key: 'IRON PILL' }, data));
@@ -75,6 +76,8 @@ describe('provider-neutral read-only tools', () => {
     expect(runTool('get_game_entry', { category: 'monsters', key: 'Moss Rat' }, data).ok).toBe(true);
     expect(runTool('get_game_entry', { category: 'breakthroughs', key: 'bodyForging/Iron Bones' }, data).text).toContain('"strength": 3');
     expect(runTool('get_game_entry', { category: 'recipes', key: 'alchemy/Iron Pill Recipe' }, data).ok).toBe(true);
+    expect(runTool('search_game_data', { category: 'physical_stats', query: 'eyes' }, data).text).toContain('physical_stats | eyes | eyes');
+    expect(runTool('get_game_entry', { category: 'physical_stats', key: 'eyes' }, data).text).toContain('"percentPerPoint": 1');
     expect(runTool('get_game_entry', { category: 'items', key: 'missing' }, data).text).toContain('search_game_data');
   });
 

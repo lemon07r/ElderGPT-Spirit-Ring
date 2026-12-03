@@ -3,7 +3,7 @@ title: Release Process
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-10-22
+last_verified: 2026-12-03
 source_of_truth: package.json,scripts/workshop-upload.ts,.github/workflows/release.yml
 review_cycle_days: 30
 related_files: package.json,scripts/workshop-upload.ts,docs/project/LIVE_GAME_TESTING.md,.github/workflows/release.yml,AGENTS.md
@@ -18,7 +18,7 @@ Use this sequence when preparing a real release.
 Update `version`, `gameVersion`, and the exact `afnm-types` dependency in
 `package.json`, then run `bun install` to update the canonical `bun.lock`.
 Do not maintain an npm lockfile alongside it; CI uses Bun's frozen lockfile.
-The 0.10.0 targets are AFNM/afnm-types `0.7.17`.
+The 0.12.0 targets are AFNM/afnm-types `0.7.23`.
 
 ## 2. Validate Code And Docs
 

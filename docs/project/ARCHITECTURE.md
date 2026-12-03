@@ -3,7 +3,7 @@ title: Mod Architecture
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-10-22
+last_verified: 2026-12-03
 source_of_truth: src/integration, src/ui, src/ai, src/config, installed AFNM runtime
 review_cycle_days: 30
 related_files: src/integration/index.ts,src/integration/gameState.ts,src/integration/contextEngine.ts,src/integration/gameLookup.ts,src/integration/proactive.ts,src/ui/chatTurn.ts,src/ui/chatSession.ts,src/ui/sessionManager.ts,src/config/settings.ts,src/ai/agent.ts,src/ai/client.ts,src/ai/messages.ts,src/ai/tools.ts,src/ai/usage.ts
@@ -31,7 +31,8 @@ The current architecture has seven parts:
    harmony state, complexity, and native crafting auto-use slots. Research queue
    return/glyph state and Core Formation altar aggregates are also exposed.
    `sectContext.ts` reads rank/services, carried vault slips, and accepted
-   missions; quest focus and deferred history translations follow 0.7.17 state.
+   missions; quest focus, forging/awakenings, battles, extra flames, equipment
+   attunements/corruption, and deferred history translations follow 0.7.23 state.
 
 3. `src/ai/knowledge/`
    Dynamic game knowledge system. Maintains compiled knowledge blocks for crafting, combat, cultivation, and stat formulas that are injected into prompts based on current game state. The selector uses budget-based `tryAdd()` to prioritize status-relevant knowledge first, then complementary blocks if budget allows.

@@ -3,7 +3,7 @@ title: AI Client
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-10-22
+last_verified: 2026-12-03
 source_of_truth: src/ai/client.ts + src/ai/agent.ts + src/ai/messages.ts + src/ai/tools.ts + src/ai/usage.ts + src/ai/compaction.ts
 review_cycle_days: 30
 related_files: src/ai/client.ts,src/ai/agent.ts,src/ai/messages.ts,src/ai/tools.ts,src/ai/usage.ts,src/ai/modelLimits.ts,src/ai/compaction.ts,src/ui/chatTurn.ts,src/integration/gameLookup.ts,src/config/settings.ts
