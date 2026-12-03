@@ -34,7 +34,7 @@ import {
 import { sendChatTurn } from '../chatTurn';
 import {
   isTextEntryElement,
-  pasteClipboardIntoElement,
+  schedulePasteFallback,
 } from '../inputShortcuts';
 import { deleteSession, listSessions } from '../sessionManager';
 import { ChatComposer } from './ChatComposer';
@@ -163,8 +163,7 @@ export function ChatPanel({ corner, setCorner, onClose }: Props) {
       ) return;
       event.stopPropagation();
       if (event.key.toLowerCase() === 'v') {
-        event.preventDefault();
-        void pasteClipboardIntoElement(active);
+        schedulePasteFallback(active, event);
       }
     };
     window.addEventListener('keydown', handleShortcut, true);

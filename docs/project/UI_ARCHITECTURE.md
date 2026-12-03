@@ -72,11 +72,16 @@ form controls. This is bundle evidence, not a live controller/UI smoke test.
   once per endpoint/model/app session and never enter model-visible history.
 
 - `SettingsPanel`
-  Provider/URL/key/model, persona, text/window sizes, streaming, proactive hints,
-  auto-title, and context/output overrides with model-limit detection. Temperature
+  Quick presets (`OpenRouter`, `OpenAI`, `Anthropic`, `Local`), provider/URL/key/model,
+  resolved endpoint preview, OpenRouter setup tip, Show/Hide API key toggle,
+  `Test Connection` probe, persona, text/window sizes, streaming, proactive hints,
+  auto-title, and context/output overrides with debounced model-limit detection. Temperature
   is optional (blank means provider default). The timeout hint distinguishes
   streaming byte-idle time from non-streaming total request time. The records
   toggle defaults on and warns that some local models lack tool support.
+  `Ctrl/Cmd+V` uses `schedulePasteFallback()` in `src/ui/inputShortcuts.ts` so
+  native Electron/Chromium paste runs first and only falls back to programmatic
+  clipboard reading if no native `paste` event fires.
 
 - `MemoryNotesSection`
   Add/edit/delete global standing preferences, showing validation errors for

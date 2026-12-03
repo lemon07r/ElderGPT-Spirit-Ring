@@ -13,6 +13,7 @@ import {
 } from './settings';
 import { resetChatSession } from '../ui/chatSession';
 import { MemoryNotesSection } from '../ui/components/MemoryNotesSection';
+import { SettingsPanel } from '../ui/components/SettingsPanel';
 
 describe('global memory notes', () => {
   let storage: Map<string, string>;
@@ -136,5 +137,25 @@ describe('global memory notes', () => {
     expect(html).toContain('0/500 characters');
     expect(html).toContain('Delete a note before adding another');
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Add note<\/button>/);
+  });
+
+  test('SettingsPanel renders quick presets, Test Connection, Show toggle, and resolved endpoint', () => {
+    const html = renderToStaticMarkup(React.createElement(SettingsPanel, {
+      onClose: jest.fn(),
+      settings: {
+        ...DEFAULT_SETTINGS,
+        apiUrl: 'https://openrouter.ai/api/v1',
+        provider: 'openai',
+        modelId: 'z-ai/glm-5.3-flash',
+      },
+      setSettings: jest.fn(),
+    }));
+    expect(html).toContain('Quick Presets');
+    expect(html).toContain('OpenRouter');
+    expect(html).toContain('Anthropic');
+    expect(html).toContain('Local');
+    expect(html).toContain('Endpoint: https://openrouter.ai/api/v1/chat/completions');
+    expect(html).toContain('Test Connection');
+    expect(html).toContain('Show');
   });
 });

@@ -49,7 +49,7 @@ export function ChatComposer({
         }}
         onKeyDownCapture={stop}
         onKeyUpCapture={stop}
-        onPasteCapture={stop}
+        onPaste={stop}
         onCopyCapture={stop}
         onCutCapture={stop}
         rows={1}

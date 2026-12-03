@@ -19,7 +19,7 @@ requests remain tool-free. No API key or provider is bundled.
 
 ### OpenAI-compatible (default)
 
-- Endpoint shape: normalizes a base URL or full `/v1/chat/completions` URL into the final endpoint
+- Endpoint shape: normalizes a base URL or full `/v1/chat/completions` URL into the final endpoint; prepends `https://` (or `http://` for loopback hosts) when omitted, normalizes OpenRouter base paths (`/`, `/api`, `/v1`) to `/api/v1/chat/completions`, and swaps `/messages` to `/chat/completions` when provider is `openai`
 - Auth: optional `Authorization: Bearer <key>` header
 - Payload: `model`, `messages`, optional `temperature` and `max_tokens`
 - Response text: string or text-part arrays in `choices[0].message.content`
@@ -30,7 +30,7 @@ requests remain tool-free. No API key or provider is bundled.
 
 ### Anthropic
 
-- Endpoint shape: normalizes a base URL or full `/v1/messages` URL into the final endpoint; also handles `/anthropic`-suffixed proxy paths
+- Endpoint shape: normalizes a base URL or full `/v1/messages` URL into the final endpoint; also handles `/anthropic`-suffixed proxy paths, OpenRouter `/api/v1/messages` paths, and swaps `/chat/completions` to `/messages` when provider is `anthropic`
 - Auth: `x-api-key` header + `anthropic-version: 2023-06-01` header
 - Payload: `model`, alternating non-system `messages`, top-level `system` text
   blocks, `max_tokens`, and optional `temperature`
@@ -49,6 +49,8 @@ requests remain tool-free. No API key or provider is bundled.
 - Constructor: legacy `(url, apiKey, modelId)` or `AIClientOptions` including
   provider, timeout, output cap, and optional temperature
 - `max_tokens`: sent for Anthropic always (defaults to 4096). For OpenAI-compatible, sent only when `maxOutputTokens` is explicitly configured.
+- `testConnection(signal?)`: non-streaming `chat()` probe returning `{ ok, latencyMs, endpoint, error?, status? }` with redacted errors for Settings verification.
+- Error handling: extracts OpenAI `error.metadata.raw` upstream details when present, turns HTML error pages (e.g., wrong endpoint URL) into concise `HTTP <status>` diagnostics, and hints when an SSE stream ends without any provider-matching events.
 
 ## Reliability, Stop, And Retry
 
@@ -176,8 +178,8 @@ usage cannot hide a large follow-up. Missing usage falls back to estimation.
 
 Three-tier detection strategy:
 
-1. **Dynamic API probing** -- runs on settings change. Anthropic via `GET /v1/models` (returns `max_input_tokens`, `max_tokens`). LM Studio via `GET /api/v0/models` (returns `max_context_length`). Ollama via `POST /api/show` (returns `{arch}.context_length`).
-2. **Static fallback table** -- keyed by model ID with prefix matching. Covers GPT-4o/4.1/5.4, Claude 3/3.5/4, Llama 3.x, Qwen 2.5/3/3.5, Gemma 2/3, DeepSeek, Mistral, Kimi, GLM 4/5/5.1/z1.
+1. **Dynamic API probing** -- runs on settings change (debounced). OpenRouter via `GET https://openrouter.ai/api/v1/models` (cached in-memory for the session). Anthropic via `GET /v1/models` (returns `max_input_tokens`, `max_tokens`). LM Studio via `GET /api/v0/models` (returns `max_context_length`). Ollama via `POST /api/show` (returns `{arch}.context_length`). Local LM Studio/Ollama probes are skipped for known cloud hosts.
+2. **Static fallback table** -- keyed by model ID with longest-prefix matching after stripping any `provider/` prefix and OpenRouter `:tag` suffix (`:free`, `:exacto`, `:nitro`, `:online`, `:batch`, `:tee`, `:thinking`). Covers GPT-4o/4.1/5.4, Claude 3/3.5/4/4.5/4.6/5/5.5, Gemini 2.5/3/3.5/3.8, Llama 3.x, Qwen 2.5/3/3.5, Gemma 2/3, DeepSeek, Mistral, Kimi, GLM 4/5/5.1/5.3/z1.
 3. **Safe defaults** -- `contextWindow: 32768`, `maxOutput: 4096`.
 
 User settings overrides (`contextLimitTokens`, `outputLimitTokens`) always take precedence over detected values.

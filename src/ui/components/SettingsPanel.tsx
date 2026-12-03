@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ApiProvider, ChatSettings, FontSize, PanelSize, Persona } from '../../config/settings';
 import { FONT_SIZES, TIMEOUT_NOTCHES, nearestNotchIndex } from '../../config/settings';
+import { AIClient, normalizeChatUrl, type ConnectionTestResult } from '../../ai/client';
 import { detectModelLimits, getStaticModelLimits } from '../../ai/modelLimits';
-import { isTextEntryElement, pasteClipboardIntoElement } from '../inputShortcuts';
+import { isTextEntryElement, schedulePasteFallback } from '../inputShortcuts';
 import { MemoryNotesSection } from './MemoryNotesSection';
 
 interface SettingsPanelProps {
@@ -16,18 +17,70 @@ declare const MOD_VERSION: string;
 export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelProps) {
   const [detectedLimits, setDetectedLimits] = useState<{ contextWindow: number; maxOutput: number } | null>(null);
   const [probing, setProbing] = useState(false);
+  const [showKey, setShowKey] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
+  const testAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const staticLimits = getStaticModelLimits(settings.modelId);
     setDetectedLimits(staticLimits);
 
     let cancelled = false;
-    setProbing(true);
-    void detectModelLimits(settings.apiUrl, settings.modelId, settings.apiKey, settings.provider)
-      .then((limits) => { if (!cancelled) setDetectedLimits(limits); })
-      .finally(() => { if (!cancelled) setProbing(false); });
-    return () => { cancelled = true; };
+    const timer = globalThis.setTimeout(() => {
+      setProbing(true);
+      void detectModelLimits(settings.apiUrl, settings.modelId, settings.apiKey, settings.provider)
+        .then((limits) => { if (!cancelled) setDetectedLimits(limits); })
+        .finally(() => { if (!cancelled) setProbing(false); });
+    }, 400);
+    return () => {
+      cancelled = true;
+      globalThis.clearTimeout(timer);
+    };
   }, [settings.apiUrl, settings.modelId, settings.apiKey, settings.provider]);
+
+  useEffect(() => {
+    testAbortRef.current?.abort();
+    testAbortRef.current = null;
+    setTesting(false);
+    setTestResult(null);
+  }, [settings.apiUrl, settings.modelId, settings.apiKey, settings.provider]);
+
+  useEffect(() => () => {
+    testAbortRef.current?.abort();
+  }, []);
+
+  const resolvedEndpoint = normalizeChatUrl(settings.apiUrl, settings.provider);
+  const isOpenRouter = isHost(resolvedEndpoint, 'openrouter.ai');
+  const activePreset = PRESET_OPTIONS.find(
+    (preset) => preset.provider === settings.provider && isHost(resolvedEndpoint, preset.host),
+  )?.id;
+
+  const handleTestConnection = async () => {
+    testAbortRef.current?.abort();
+    const controller = new AbortController();
+    testAbortRef.current = controller;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const client = new AIClient({
+        url: settings.apiUrl,
+        apiKey: settings.apiKey,
+        modelId: settings.modelId,
+        provider: settings.provider,
+        timeoutMs: Math.min(settings.requestTimeoutSeconds * 1000, 15_000),
+      });
+      const result = await client.testConnection(controller.signal);
+      if (!controller.signal.aborted) {
+        setTestResult(result);
+      }
+    } finally {
+      if (testAbortRef.current === controller) {
+        testAbortRef.current = null;
+        setTesting(false);
+      }
+    }
+  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value, type } = e.target;
@@ -45,8 +98,7 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
       return;
     }
 
-    event.preventDefault();
-    void pasteClipboardIntoElement(event.currentTarget);
+    schedulePasteFallback(event.currentTarget, event.nativeEvent);
   };
   const stopShortcutPropagation = (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (event.ctrlKey || event.metaKey) {
@@ -62,6 +114,33 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
     <div style={{ flex: 1, padding: '15px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
       <h3 style={{ margin: '0 0 10px 0', color: '#C5A059' }}>Settings</h3>
 
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <span>Quick Presets</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '6px' }}>
+          {PRESET_OPTIONS.map((preset) => {
+            const isSelected = activePreset === preset.id;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setSettings({ provider: preset.provider, apiUrl: preset.apiUrl })}
+                style={{
+                  ...providerButtonStyle,
+                  padding: '6px 4px',
+                  fontSize: '12px',
+                  borderColor: isSelected ? '#C5A059' : 'rgba(197, 160, 89, 0.25)',
+                  backgroundColor: isSelected ? 'rgba(197, 160, 89, 0.18)' : 'rgba(0,0,0,0.3)',
+                  color: isSelected ? '#f3ddab' : '#ddd',
+                }}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <span>API Provider</span>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
@@ -72,7 +151,23 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
                 key={option.value}
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() => setSettings({ provider: option.value })}
+                onClick={() => {
+                  const trimmedUrl = settings.apiUrl.trim();
+                  if (option.value === 'anthropic' && (
+                    trimmedUrl === 'http://localhost:1234/v1/chat/completions' ||
+                    trimmedUrl === 'http://localhost:1234/v1' ||
+                    trimmedUrl === 'https://api.openai.com/v1'
+                  )) {
+                    setSettings({ provider: option.value, apiUrl: 'https://api.anthropic.com' });
+                  } else if (option.value === 'openai' && (
+                    trimmedUrl === 'https://api.anthropic.com' ||
+                    trimmedUrl === 'https://api.anthropic.com/v1/messages'
+                  )) {
+                    setSettings({ provider: option.value, apiUrl: 'http://localhost:1234/v1/chat/completions' });
+                  } else {
+                    setSettings({ provider: option.value });
+                  }
+                }}
                 style={{
                   ...providerButtonStyle,
                   borderColor: isSelected ? '#C5A059' : 'rgba(197, 160, 89, 0.25)',
@@ -96,7 +191,7 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
           onChange={handleChange}
           onKeyDownCapture={handleTextShortcut}
           onKeyUpCapture={stopShortcutPropagation}
-          onPasteCapture={(event) => event.stopPropagation()}
+          onPaste={(event) => event.stopPropagation()}
           onCopyCapture={(event) => event.stopPropagation()}
           onCutCapture={(event) => event.stopPropagation()}
           style={inputStyle}
@@ -104,22 +199,47 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
             ? 'Base URL or full /v1/messages endpoint'
             : 'Base URL or full /v1/chat/completions endpoint'}
         />
+        <span style={{ color: '#8f8778', fontSize: '11px', wordBreak: 'break-all' }}>
+          Endpoint: {resolvedEndpoint}
+        </span>
+        {isOpenRouter && (
+          <p style={{ margin: 0, color: '#d8c69d', fontSize: '11px', lineHeight: 1.35 }}>
+            OpenRouter uses OpenAI Compatible mode for all models (including Claude and GPT) with <code>provider/model</code> IDs such as <code>openai/gpt-5.4-mini</code> or <code>anthropic/claude-sonnet-4.6</code>.
+          </p>
+        )}
       </label>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <span>API Key</span>
-        <input
-          name="apiKey"
-          type="password"
-          value={settings.apiKey}
-          onChange={handleChange}
-          onKeyDownCapture={handleTextShortcut}
-          onKeyUpCapture={stopShortcutPropagation}
-          onPasteCapture={(event) => event.stopPropagation()}
-          onCopyCapture={(event) => event.stopPropagation()}
-          onCutCapture={(event) => event.stopPropagation()}
-          style={inputStyle}
-        />
+        <div style={{ display: 'flex', gap: '6px' }}>
+          <input
+            name="apiKey"
+            type={showKey ? 'text' : 'password'}
+            value={settings.apiKey}
+            onChange={handleChange}
+            onKeyDownCapture={handleTextShortcut}
+            onKeyUpCapture={stopShortcutPropagation}
+            onPaste={(event) => event.stopPropagation()}
+            onCopyCapture={(event) => event.stopPropagation()}
+            onCutCapture={(event) => event.stopPropagation()}
+            style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+          />
+          <button
+            type="button"
+            aria-label={showKey ? 'Hide API key' : 'Show API key'}
+            onClick={() => setShowKey((prev) => !prev)}
+            style={{
+              ...providerButtonStyle,
+              padding: '0 10px',
+              fontSize: '12px',
+              borderColor: 'rgba(197, 160, 89, 0.5)',
+              backgroundColor: 'rgba(0,0,0,0.4)',
+              color: '#ddd',
+            }}
+          >
+            {showKey ? 'Hide' : 'Show'}
+          </button>
+        </div>
       </label>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -131,13 +251,45 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
           onChange={handleChange}
           onKeyDownCapture={handleTextShortcut}
           onKeyUpCapture={stopShortcutPropagation}
-          onPasteCapture={(event) => event.stopPropagation()}
+          onPaste={(event) => event.stopPropagation()}
           onCopyCapture={(event) => event.stopPropagation()}
           onCutCapture={(event) => event.stopPropagation()}
           style={inputStyle}
-          placeholder="e.g., kimi-k2.5"
+          placeholder={isOpenRouter ? 'e.g., openai/gpt-5.4-mini or anthropic/claude-sonnet-4.6' : 'e.g., kimi-k2.5'}
         />
       </label>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <button
+          type="button"
+          disabled={testing}
+          onClick={() => void handleTestConnection()}
+          style={{
+            ...providerButtonStyle,
+            borderColor: '#C5A059',
+            backgroundColor: 'rgba(197, 160, 89, 0.16)',
+            color: '#f3ddab',
+            opacity: testing ? 0.7 : 1,
+          }}
+        >
+          {testing ? 'Testing connection...' : 'Test Connection'}
+        </button>
+        {testResult && (
+          <p
+            style={{
+              margin: 0,
+              fontSize: '11px',
+              lineHeight: 1.35,
+              color: testResult.ok ? '#4ade80' : '#f87171',
+              wordBreak: 'break-word',
+            }}
+          >
+            {testResult.ok
+              ? `Connected (${testResult.latencyMs}ms)`
+              : testResult.error || 'Connection failed'}
+          </p>
+        )}
+      </div>
 
       <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <span>Response / Idle Timeout</span>
@@ -206,7 +358,7 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
             onChange={handleChange}
             onKeyDownCapture={handleTextShortcut}
             onKeyUpCapture={stopShortcutPropagation}
-            onPasteCapture={(event) => event.stopPropagation()}
+            onPaste={(event) => event.stopPropagation()}
             onCopyCapture={(event) => event.stopPropagation()}
             onCutCapture={(event) => event.stopPropagation()}
             style={{ ...inputStyle, height: '80px' }}
@@ -394,6 +546,28 @@ const PROVIDER_OPTIONS: Array<{
   { value: 'openai', label: 'OpenAI Compatible' },
   { value: 'anthropic', label: 'Anthropic' },
 ];
+
+const PRESET_OPTIONS: Array<{
+  id: string;
+  label: string;
+  provider: ApiProvider;
+  apiUrl: string;
+  host: string;
+}> = [
+  { id: 'openrouter', label: 'OpenRouter', provider: 'openai', apiUrl: 'https://openrouter.ai/api/v1', host: 'openrouter.ai' },
+  { id: 'openai', label: 'OpenAI', provider: 'openai', apiUrl: 'https://api.openai.com/v1', host: 'api.openai.com' },
+  { id: 'anthropic', label: 'Anthropic', provider: 'anthropic', apiUrl: 'https://api.anthropic.com', host: 'api.anthropic.com' },
+  { id: 'local', label: 'Local', provider: 'openai', apiUrl: 'http://localhost:1234/v1', host: 'localhost' },
+];
+
+function isHost(urlString: string, expectedHost: string): boolean {
+  try {
+    const host = new URL(urlString).hostname.toLowerCase();
+    return host === expectedHost || (expectedHost === 'localhost' && (host === '127.0.0.1' || host === '0.0.0.0'));
+  } catch {
+    return false;
+  }
+}
 
 const FONT_SIZE_OPTIONS: Array<{ value: FontSize; label: string }> = [
   { value: 'small', label: 'Small' },

@@ -93,3 +93,41 @@ export async function pasteClipboardIntoElement(element: TextEntryElement): Prom
   insertTextAtSelection(element, text);
   return true;
 }
+
+const scheduledPasteEvents = new WeakSet<Event>();
+
+/**
+ * Let Chromium/Electron handle native paste first; only fall back to programmatic
+ * clipboard insertion when no native `paste` event fires on the focused input.
+ */
+export function schedulePasteFallback(
+  element: TextEntryElement,
+  event?: Event,
+  onFallback: (target: TextEntryElement) => unknown = pasteClipboardIntoElement,
+): boolean {
+  if (event) {
+    if (scheduledPasteEvents.has(event)) {
+      return false;
+    }
+    scheduledPasteEvents.add(event);
+  }
+
+  let nativePasteFired = false;
+  const markNativePaste = () => {
+    nativePasteFired = true;
+  };
+  element.addEventListener('paste', markNativePaste, { once: true });
+
+  globalThis.setTimeout(() => {
+    element.removeEventListener('paste', markNativePaste);
+    if (nativePasteFired) {
+      return;
+    }
+    if (typeof document !== 'undefined' && document.activeElement !== element) {
+      return;
+    }
+    void onFallback(element);
+  }, 0);
+
+  return true;
+}

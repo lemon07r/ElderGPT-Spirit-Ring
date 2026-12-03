@@ -22,8 +22,8 @@ Want advice without tabbing out to a browser? ElderGPT Spirit Ring reads your li
 
 It is **read-only by design**: it does not automate combat, spend resources, or make choices for you.
 
-**Release 0.12.0 targets AFNM 0.7.23.** See the
-[release notes](docs/project/RELEASE_NOTES_0.12.0.md) for compatibility updates and runtime verification.
+**Release 0.12.1 targets AFNM 0.7.23.** See the
+[release notes](docs/project/RELEASE_NOTES_0.12.1.md) for OpenRouter/setup fixes and runtime verification.
 
 ## Features
 
@@ -77,8 +77,8 @@ It is **read-only by design**: it does not automate combat, spend resources, or 
 1. **Subscribe** on the [Steam Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3701616500).
 2. Launch *Ascend From Nine Mountains* — the mod loads automatically.
 3. Click the floating **Spirit Ring** button in-game.
-4. Open **Settings** and enter your API URL, API key, and model ID.
-5. Start chatting.
+4. Open **Settings**, pick a Quick Preset (**OpenRouter**, **OpenAI**, **Anthropic**, or **Local**) or enter your API URL, API key, and exact model ID.
+5. Click **Test Connection** to verify, then start chatting.
 
 ## AI Setup
 
@@ -89,8 +89,8 @@ endpoint you trust and the exact model ID exposed by that endpoint.
 
 | Provider | API URL | Notes |
 |----------|---------|-------|
-| [OpenRouter](https://openrouter.ai/docs/quickstart) | `https://openrouter.ai/api/v1` | Many models through one OpenAI-compatible endpoint. |
-| Anthropic | `https://api.anthropic.com` | Select Anthropic mode in the mod settings. |
+| [OpenRouter](https://openrouter.ai/docs/quickstart) | `https://openrouter.ai/api/v1` | Pick the **OpenRouter** preset and keep **OpenAI Compatible** selected for *all* models (including Claude and GPT) with `provider/model` IDs such as `openai/gpt-5.4-mini`, `anthropic/claude-sonnet-4.6`, or `z-ai/glm-5.3-flash`. |
+| Anthropic | `https://api.anthropic.com` | Pick the **Anthropic** preset (or select Anthropic mode in Settings). |
 
 ### Local inference
 

@@ -17,13 +17,13 @@ Generated on: 2026-12-03
 
 | Category | Count |
 |---|---|
-| project | 13 |
+| project | 14 |
 | dev-request | 0 |
 | project-meta | 0 |
 | history | 0 |
 | reference | 1 |
 | root-or-other | 3 |
-| total | 17 |
+| total | 18 |
 
 ## Authoritative Docs
 
@@ -39,6 +39,7 @@ Generated on: 2026-12-03
 | `docs/project/RELEASE_NOTES_0.11.0.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_NOTES_0.11.1.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_NOTES_0.12.0.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
+| `docs/project/RELEASE_NOTES_0.12.1.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_NOTES_0.9.0.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/RELEASE_PROCESS.md` | project | active | true | eldergpt-maintainers | keep-authoritative |
 | `docs/project/UI_ARCHITECTURE.md` | project | active | true | eldergpt-maintainers | keep-authoritative |

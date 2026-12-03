@@ -74,6 +74,10 @@ type OpenAIChatResponse = {
   }>;
   error?: {
     message?: string;
+    metadata?: {
+      raw?: string;
+      provider_name?: string;
+    };
   };
 };
 
@@ -125,6 +129,14 @@ async function parseResponseJson<T>(response: Response): Promise<T | null> {
   }
 }
 
+function ensureUrlScheme(rawUrl: string): string {
+  if (/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(rawUrl)) {
+    return rawUrl;
+  }
+  const isLocal = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?:[:/]|$)/i.test(rawUrl);
+  return `${isLocal ? 'http' : 'https'}://${rawUrl}`;
+}
+
 export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'): string {
   const trimmed = url.trim();
   if (!trimmed) {
@@ -134,8 +146,28 @@ export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'):
   }
 
   try {
-    const parsed = new URL(trimmed);
+    const parsed = new URL(ensureUrlScheme(trimmed));
     const path = parsed.pathname.replace(/\/+$/, '') || '/';
+    const host = parsed.hostname.toLowerCase();
+
+    if (provider === 'anthropic' && path.endsWith('/chat/completions')) {
+      parsed.pathname = `${path.slice(0, -'/chat/completions'.length)}/messages`;
+      return parsed.toString();
+    }
+    if (provider === 'openai' && path.endsWith('/messages')) {
+      parsed.pathname = `${path.slice(0, -'/messages'.length)}/chat/completions`;
+      return parsed.toString();
+    }
+
+    if (host === 'openrouter.ai' || host === 'www.openrouter.ai') {
+      if (host === 'www.openrouter.ai') {
+        parsed.hostname = 'openrouter.ai';
+      }
+      if (path === '/' || path === '/api' || path === '/v1') {
+        parsed.pathname = provider === 'anthropic' ? '/api/v1/messages' : '/api/v1/chat/completions';
+        return parsed.toString();
+      }
+    }
 
     if (provider === 'anthropic') {
       if (path.endsWith('/messages')) {
@@ -167,6 +199,29 @@ export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'):
   } catch (_error) {
     return trimmed;
   }
+}
+
+function extractRawMetadataDetail(raw?: string): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed) return '';
+  try {
+    const parsed = JSON.parse(trimmed) as { error?: { message?: unknown }; message?: unknown };
+    const nested = typeof parsed?.error?.message === 'string'
+      ? parsed.error.message.trim()
+      : typeof parsed?.message === 'string'
+        ? parsed.message.trim()
+        : '';
+    if (nested) return nested.slice(0, 300);
+  } catch { /* Non-JSON upstream metadata */ }
+  return trimmed.slice(0, 300);
+}
+
+export interface ConnectionTestResult {
+  ok: boolean;
+  latencyMs: number;
+  endpoint: string;
+  error?: string;
+  status?: number;
 }
 
 export interface AIClientOptions {
@@ -371,9 +426,39 @@ export class AIClient {
       if (msg) return msg;
     } else {
       const msg = openaiData?.error?.message?.trim();
-      if (msg) return msg;
+      const detail = extractRawMetadataDetail(openaiData?.error?.metadata?.raw);
+      const providerName = openaiData?.error?.metadata?.provider_name?.trim();
+      if (msg) {
+        if (detail && !msg.includes(detail)) {
+          return `${msg}${providerName ? ` (${providerName})` : ''}: ${detail}`;
+        }
+        return msg;
+      }
+      if (detail) return detail;
     }
     return `API error: ${response.status}`;
+  }
+
+  async testConnection(signal?: AbortSignal): Promise<ConnectionTestResult> {
+    const started = Date.now();
+    const result = await this.chat(
+      [{ role: 'user', content: 'Reply with OK.' }],
+      { signal, allowEmpty: true },
+    );
+    const latencyMs = Date.now() - started;
+    if (!result.error && !result.stopped) {
+      return { ok: true, latencyMs, endpoint: this.url };
+    }
+    const error = result.stopped
+      ? 'Request cancelled'
+      : this.redactError(result.apiError ?? result.text);
+    return {
+      ok: false,
+      latencyMs,
+      endpoint: this.url,
+      error,
+      ...(result.apiStatus !== undefined ? { status: result.apiStatus } : {}),
+    };
   }
 
   async chat(messages: Message[], options?: AbortSignal | ChatRequestOptions): Promise<ChatResult> {
@@ -489,8 +574,14 @@ export class AIClient {
             const rawError = await response.text();
             let data: OpenAIChatResponse & AnthropicChatResponse | null = null;
             try { data = JSON.parse(rawError); } catch { /* Gateways may return plain-text errors. */ }
+            const trimmedRaw = rawError.trim();
+            const fallbackMessage = /^\s*<(?:!doctype|html)\b/i.test(rawError)
+              ? `HTTP ${response.status} (received HTML instead of JSON — check your API URL)`
+              : trimmedRaw.length > 500
+                ? `${trimmedRaw.slice(0, 500)}…`
+                : trimmedRaw || `API error: ${response.status}`;
             throw new HttpError(
-              data ? this.extractErrorMessage(this.provider, response, data, data) : rawError.trim() || `API error: ${response.status}`,
+              data ? this.extractErrorMessage(this.provider, response, data, data) : fallbackMessage,
               response.status,
               retryDelay(response),
             );
@@ -571,6 +662,7 @@ export class AIClient {
     const decoder = new TextDecoder();
     let buffer = '';
     let terminal = false;
+    let matchedEvent = false;
     const line = (text: string): boolean => {
       const trimmed = text.trim();
       if (!trimmed.startsWith('data:')) return false;
@@ -586,9 +678,15 @@ export class AIClient {
       } | null;
       if (obj?.error || obj?.type === 'error') throw new Error(obj.error?.message || 'Stream error');
       if (this.provider === 'anthropic') {
+        if (typeof obj?.type === 'string' && (obj.type.startsWith('message_') || obj.type.startsWith('content_block_'))) {
+          matchedEvent = true;
+        }
         if (obj?.type === 'message_stop') return true;
         if (obj?.type === 'message_delta' && obj.delta?.stop_reason) terminal = true;
-      } else if (obj?.choices?.[0]?.finish_reason) terminal = true;
+      } else {
+        if (Array.isArray(obj?.choices)) matchedEvent = true;
+        if (obj?.choices?.[0]?.finish_reason) terminal = true;
+      }
       const chunk = this.extractStreamChunk(parsed);
       if (chunk) onChunk(chunk);
       return false;
@@ -600,7 +698,13 @@ export class AIClient {
         if (done) {
           buffer += decoder.decode();
           if (buffer && line(buffer)) return;
-          if (!terminal) throw new Error('Stream ended before a completion event');
+          if (!terminal) {
+            throw new Error(
+              matchedEvent
+                ? 'Stream ended before a completion event'
+                : 'Stream ended before a completion event (check API Provider and API URL match)',
+            );
+          }
           return;
         }
         onBytes(value.byteLength);

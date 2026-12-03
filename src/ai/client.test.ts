@@ -199,4 +199,73 @@ describe('AIClient', () => {
       expect(response.text).toContain('Invalid API key');
     });
   });
+
+  describe('OpenRouter and diagnostics', () => {
+    test('normalizes OpenRouter, schemeless, and mismatched provider URLs', () => {
+      expect(normalizeChatUrl('https://openrouter.ai')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('https://openrouter.ai/api')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('https://openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('www.openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('https://openrouter.ai/api', 'anthropic')).toBe('https://openrouter.ai/api/v1/messages');
+      expect(normalizeChatUrl('localhost:1234')).toBe('http://localhost:1234/v1/chat/completions');
+      expect(normalizeChatUrl('https://openrouter.ai/api/v1/messages', 'openai')).toBe(
+        'https://openrouter.ai/api/v1/chat/completions',
+      );
+      expect(normalizeChatUrl('https://openrouter.ai/api/v1/chat/completions', 'anthropic')).toBe(
+        'https://openrouter.ai/api/v1/messages',
+      );
+    });
+
+    test('sanitizes HTML error pages and extracts OpenRouter metadata.raw', async () => {
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(new Response('<!DOCTYPE html><html><body>Not Found</body></html>', { status: 404 }))
+        .mockResolvedValueOnce(Response.json({
+          error: {
+            message: 'Provider returned error',
+            metadata: {
+              provider_name: 'UpstreamX',
+              raw: JSON.stringify({ error: { message: 'Model overloaded on UpstreamX' } }),
+            },
+          },
+        }, { status: 400 }));
+
+      const htmlRes = await new AIClient('https://openrouter.ai', 'sk-test-key', 'm').chat([{ role: 'user', content: 'hi' }]);
+      expect(htmlRes.error).toBe(true);
+      expect(htmlRes.text).toContain('HTTP 404 (received HTML instead of JSON');
+      expect(htmlRes.text).not.toContain('<!DOCTYPE');
+
+      const metaRes = await new AIClient('https://openrouter.ai/api/v1', 'sk-test-key', 'm').chat([{ role: 'user', content: 'hi' }]);
+      expect(metaRes.error).toBe(true);
+      expect(metaRes.text).toContain('Provider returned error (UpstreamX): Model overloaded on UpstreamX');
+    });
+
+    test('hints at provider/URL mismatch when stream ends without provider-matching events', async () => {
+      global.fetch = jest.fn().mockResolvedValue(
+        new Response('data: {"type":"message_start","message":{"id":"1"}}\n\n'),
+      );
+      const res = await new AIClient({ url: 'https://openrouter.ai/api/v1', apiKey: 'sk-test-key', provider: 'openai' })
+        .chatStream([{ role: 'user', content: 'hi' }], jest.fn());
+      expect(res.error).toBe(true);
+      expect(res.text).toContain('Stream ended before a completion event (check API Provider and API URL match)');
+    });
+
+    test('testConnection returns latency on success and redacted error on failure', async () => {
+      const secret = 'sk-or-v1-secret-123';
+      global.fetch = jest.fn()
+        .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: 'OK' } }] }))
+        .mockResolvedValueOnce(Response.json({ error: { message: `Invalid key ${secret}` } }, { status: 401 }));
+
+      const client = new AIClient({ url: 'https://openrouter.ai/api/v1', apiKey: secret, modelId: 'z-ai/glm-5.3-flash' });
+      const okResult = await client.testConnection();
+      expect(okResult.ok).toBe(true);
+      expect(okResult.endpoint).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(okResult.latencyMs).toBeGreaterThanOrEqual(0);
+
+      const errResult = await client.testConnection();
+      expect(errResult.ok).toBe(false);
+      expect(errResult.status).toBe(401);
+      expect(errResult.error).toBe('Invalid key [REDACTED]');
+    });
+  });
 });
