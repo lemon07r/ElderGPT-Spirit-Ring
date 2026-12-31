@@ -1,9 +1,9 @@
 export const CULTIVATION_KNOWLEDGE = `\
-=== CULTIVATION & PROGRESSION (AFNM 0.7.23) ===
+=== CULTIVATION & PROGRESSION (AFNM 0.7.27) ===
 
 Realms ascend from Mundane through Body Forging, Meridian Opening, Qi
 Condensation, Core Formation, Pillar Creation, Life Flourishing, World Shaping,
-Inner Genesis, and Soul Ascension.
+Inner Genesis, and Soul Transference.
 
 BREAKTHROUGHS & FORGING:
 - Body Forging includes stat forging; Meridian Opening includes awakenings

@@ -68,7 +68,7 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
         apiKey: settings.apiKey,
         modelId: settings.modelId,
         provider: settings.provider,
-        timeoutMs: Math.min(settings.requestTimeoutSeconds * 1000, 15_000),
+        timeoutMs: settings.requestTimeoutSeconds * 1000,
       });
       const result = await client.testConnection(controller.signal);
       if (!controller.signal.aborted) {
@@ -502,7 +502,7 @@ export function SettingsPanel({ onClose, settings, setSettings }: SettingsPanelP
         <span>Enable proactive suggestions</span>
       </label>
       <p style={{ margin: 0, color: '#a69d8c', fontSize: '12px', lineHeight: 1.4 }}>
-        Uses official modAPI hooks for location, combat, crafting, and major time changes.
+        Uses official modAPI hooks for location, combat, crafting, and major time changes. At most one attempt every 45 seconds, without retries; failures are not shown in the chat, so check with Test Connection first.
       </p>
 
       <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>

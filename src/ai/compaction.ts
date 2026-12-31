@@ -4,7 +4,7 @@ import { buildApiMessages } from './messages';
 import { estimateTokens, estimateMessagesTokens } from './tokenEstimator';
 
 const PRESERVE_RECENT_COUNT = 6;
-const MIN_MESSAGES_FOR_COMPACTION = 10;
+export const MIN_MESSAGES_FOR_COMPACTION = 10;
 const CONTEXT_USAGE_THRESHOLD = 0.75;
 const MESSAGE_COUNT_THRESHOLD = 40;
 
@@ -101,9 +101,9 @@ export async function compactConversation(
     const result = await client.chat([
       { role: 'system', content: COMPACTION_PROMPT },
       { role: 'user', content: userContent },
-    ], signal);
+    ], { signal, allowEmpty: true });
 
-    if (result.error || result.stopped || !result.text.trim()) {
+    if (result.error || result.stopped || result.truncated || !result.text.trim()) {
       return { messages, compacted: false };
     }
 

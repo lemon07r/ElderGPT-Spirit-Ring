@@ -107,8 +107,10 @@ export function saveSession(session: ChatSession) {
   }
 
   while (index.length > MAX_SESSIONS) {
-    const removed = index.pop();
-    if (removed) deleteSessionMessages(removed.id);
+    const others = index.filter((s) => s.id !== session.id);
+    const stalest = others.reduce((a, b) => (b.updatedAt < a.updatedAt ? b : a));
+    index.splice(index.indexOf(stalest), 1);
+    deleteSessionMessages(stalest.id);
   }
 
   saveSessionIndex(index);

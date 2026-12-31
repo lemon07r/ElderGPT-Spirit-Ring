@@ -5,12 +5,14 @@ import type {
   ItemDesc,
   Realm,
   RootState,
+  Translatable,
 } from 'afnm-types';
 import { readSettingsSnapshot, type MemoryNote } from '../config/settings';
 import { getGameStateSource, readGameStateSnapshot } from './gameState';
 import type {
   BattleContext,
   CombatContext,
+  CraftBar,
   CraftingContext,
   CoreFormationAltarContext,
   EquipmentPiece,
@@ -21,8 +23,11 @@ import type {
 } from './contextTypes';
 import { buildEquipmentPiece } from './equipmentContext';
 import { extractSoulShardDelve } from './delveContext';
-import { asDisplayString } from './displayText';
+import { asDisplayString, realmDisplayName } from './displayText';
 import { extractSectContext } from './sectContext';
+
+const MAX_INVENTORY_ITEMS = 50;
+const MAX_BUFFS = 12;
 
 export type { GameContext } from './contextTypes';
 
@@ -35,7 +40,6 @@ const DEFAULT_CONTEXT: GameContext = {
   status: 'Idle',
   screen: 'unknown',
   location: 'Unknown Region',
-  autoBattle: null,
   player: {
     name: 'Unknown Disciple', realm: null, realmProgress: null,
     hp: null, qi: null, qiDroplets: null, money: null, favour: null,
@@ -43,10 +47,10 @@ const DEFAULT_CONTEXT: GameContext = {
     physicalStats: null, socialStats: null, affinities: null, reputation: null,
   },
   maxTechniqueSlots: null,
-  equipment: [], inventory: [], techniques: [], craftingActions: [],
+  equipment: [], inventory: [], inventoryOmitted: 0, techniques: [], craftingActions: [],
   stances: [], quests: [], characters: [], guild: null, sect: null,
   calendar: { year: null, month: null, day: null },
-  activeEvent: false, flagCount: 0, combat: null, crafting: null,
+  combat: null, crafting: null, harmonies: [],
   research: { queue: [], glyphs: [] },
   coreFormationAltars: null,
   forging: null,
@@ -170,7 +174,7 @@ function extractBattleContext(snapshot: RootState): BattleContext | null {
   return {
     active: hasActive,
     encounter: battles.active?.initial?.encounter?.name ?? battles.encounter ?? null,
-    realm: battles.realm ?? null,
+    realm: battles.realm ? realmDisplayName(battles.realm) : null,
     settled: Boolean(battles.active?.settled),
     clearedCount: battles.cleared?.length ?? 0,
     raidId: battles.raid?.id ?? null,
@@ -190,15 +194,53 @@ function deriveStatus(snapshot: RootState): string {
   return 'Idle';
 }
 
+function extractHarmonies(): GameContext['harmonies'] {
+  const configs = typeof window === 'undefined' ? undefined : window.modAPI?.gameData?.harmonyConfigs;
+  return Object.entries(configs ?? {}).map(([key, config]) => ({
+    name: asDisplayString(config.name, key),
+    complexity: config.complexityMultiplier,
+  }));
+}
+
+function extractCraftBars(snapshot: RootState): CraftingContext['bars'] {
+  const { recipe, recipeStats, progressState, player: crafter } = snapshot.crafting;
+  if (!recipe || !recipeStats || !progressState) return null;
+  const utils = typeof window === 'undefined' ? undefined : window.modAPI?.utils;
+  let capBoost = 0;
+  for (const buff of crafter?.buffs ?? []) {
+    if (!buff.bonusMaximumQuality) continue;
+    capBoost += Math.floor(utils?.evaluateScaling?.(
+      { ...buff.bonusMaximumQuality, eqn: undefined }, { ...crafter!.stats, stacks: 1 }, 1,
+    ) ?? 0);
+  }
+  const { realm } = snapshot.player.player;
+  const bar = (value: number, first: number, cap: number | undefined): CraftBar => {
+    const max = cap !== undefined && Number.isFinite(cap) ? cap : null;
+    const next = utils?.getBonusAndChance?.(value, first).nextThreshold;
+    return { value, first, max, next: next === undefined ? null : Math.floor(Math.min(next, max ?? next)) };
+  };
+  return {
+    completion: bar(progressState.completion, recipeStats.completion,
+      utils?.getMaxCompletion?.(recipe, recipeStats, realm, capBoost).flat),
+    perfection: bar(progressState.perfection, recipeStats.perfection,
+      utils?.getMaxPerfection?.(recipe, recipeStats, realm, capBoost).flat),
+  };
+}
+
+function describeBuffs(
+  buffs: Array<{ name: string; displayName?: Translatable; stacks: number }> | undefined,
+): string[] {
+  return (buffs ?? []).slice(0, MAX_BUFFS)
+    .map((buff) => `${asDisplayString(buff.displayName, buff.name)} x${buff.stacks}`);
+}
+
 function extractCombatContext(snapshot: RootState): CombatContext | null {
   let runtimeCombat: CurrentCombatState | undefined;
-  let runtimeLogEntries: number | null = null;
 
   try {
     const combatApi = window.modAPI?.combat;
     if (combatApi?.isInCombat?.()) {
       runtimeCombat = combatApi.getCombatState?.();
-      runtimeLogEntries = combatApi.getCombatLog?.().length ?? null;
     }
   } catch {
     runtimeCombat = undefined;
@@ -207,6 +249,7 @@ function extractCombatContext(snapshot: RootState): CombatContext | null {
   const snapshotHasCombat = Boolean(snapshot.combat.playerState || snapshot.combat.player);
   const playerState = runtimeCombat?.playerState ?? snapshot.combat.playerState;
   const enemies = runtimeCombat?.enemies ?? snapshot.combat.enemies;
+  const enemyState = runtimeCombat?.enemyState ?? snapshot.combat.enemyState;
 
   if (!snapshotHasCombat && !runtimeCombat) {
     return null;
@@ -219,7 +262,18 @@ function extractCombatContext(snapshot: RootState): CombatContext | null {
     playerMaxHp: playerState?.stats?.maxhp ?? null,
     playerStats: playerState?.stats ? extractKeyStats(playerState.stats) : null,
     isSpar: Boolean(runtimeCombat?.isSpar ?? snapshot.combat.isSpar),
-    logEntries: runtimeLogEntries,
+    playerBuffs: describeBuffs(playerState?.buffs),
+    currentEnemy: enemyState?.stats
+      ? {
+          name: asDisplayString(enemyState.displayName, enemyState.name ?? 'Unknown'),
+          realm: `${realmDisplayName(enemyState.realm)} ${enemyState.realmProgress}`,
+          hp: enemyState.stats.hp,
+          maxHp: enemyState.stats.maxhp,
+          barrier: enemyState.stats.barrier ?? 0,
+          buffs: describeBuffs(enemyState.buffs),
+        }
+      : null,
+    round: runtimeCombat?.roundNum ?? null,
   };
 }
 
@@ -237,25 +291,33 @@ export function extractContext(snapshot: RootState | null = readGameStateSnapsho
 
   const craftingTeamUp = snapshot.gameEvent.craftingTeamUpOverride;
   const craftingPlayer = snapshot.crafting.player;
-  const harmonyType =
-    snapshot.crafting.recipeStats?.harmonyType ??
-    snapshot.crafting.recipe?.harmonyTypeOverride ??
-    null;
+  // Every craft carries a harmony type (Formless by default); only sublime ones use it.
+  const harmonyType = snapshot.crafting.recipe?.isSublimeCraft
+    ? snapshot.crafting.recipeStats?.harmonyType ?? snapshot.crafting.recipe.harmonyTypeOverride ?? null
+    : null;
   const harmonyConfig = harmonyType && typeof window !== 'undefined'
     ? window.modAPI?.gameData?.harmonyConfigs?.[harmonyType]
     : undefined;
+  const recipeStats = snapshot.crafting.recipeStats;
   const crafting = snapshot.crafting.progressState || snapshot.crafting.recipe
     ? {
         recipe: snapshot.crafting.recipe?.name ?? null,
         completion: snapshot.crafting.progressState?.completion ?? null,
         perfection: snapshot.crafting.progressState?.perfection ?? null,
         stability: snapshot.crafting.progressState?.stability ?? null,
+        bars: extractCraftBars(snapshot),
+        maxStability: recipeStats
+          ? recipeStats.stability - (snapshot.crafting.progressState?.stabilityPenalty ?? 0)
+          : null,
         harmony: snapshot.crafting.progressState?.harmony ?? null,
         harmonyType,
+        harmonyName: harmonyType ? asDisplayString(harmonyConfig?.name, harmonyType) : null,
         harmonyState:
-          snapshot.crafting.progressState?.harmonyTypeData ?? null,
+          (harmonyType && snapshot.crafting.progressState?.harmonyTypeData) || null,
         complexityMultiplier: harmonyConfig?.complexityMultiplier ?? null,
         condition: snapshot.crafting.progressState?.condition ?? null,
+        nextConditions: [...(snapshot.crafting.progressState?.nextConditions ?? [])],
+        buffs: describeBuffs(craftingPlayer?.buffs),
         step: snapshot.crafting.progressState?.step ?? null,
         consumedPills: snapshot.crafting.consumedPills,
         autoUseItems: (
@@ -294,7 +356,8 @@ export function extractContext(snapshot: RootState | null = readGameStateSnapsho
   }
 
   // Compact lists
-  const inventory: InventoryEntry[] = (snapshot.inventory.items ?? []).slice(0, 50)
+  const carried = snapshot.inventory.items ?? [];
+  const inventory: InventoryEntry[] = carried.slice(0, MAX_INVENTORY_ITEMS)
     .map((item) => ({ name: item.name, stacks: item.stacks }));
 
   const techniques = (p.knownTechniques ?? []).map((t) => t.name);
@@ -344,11 +407,9 @@ export function extractContext(snapshot: RootState | null = readGameStateSnapsho
     status: deriveStatus(snapshot),
     screen: snapshot.screen.screen ?? DEFAULT_CONTEXT.screen,
     location: getDisplayLocation(snapshot),
-    autoBattle: ((snapshot as unknown as { combat?: { autoBattleEnabled?: boolean } }).combat
-      ?.autoBattleEnabled as boolean | undefined) ?? null,
     player: {
       name: formatName(p.forename, p.surname),
-      realm: p.realm ?? null, realmProgress: p.realmProgress ?? null,
+      realm: p.realm ? realmDisplayName(p.realm) : null, realmProgress: p.realmProgress ?? null,
       hp: p.hp ?? null, qi: p.qi ?? null,
       qiDroplets: (p as { qiDroplets?: number }).qiDroplets ?? null,
       money: snapshot.inventory.money ?? null, favour: snapshot.inventory.favour ?? null,
@@ -359,12 +420,11 @@ export function extractContext(snapshot: RootState | null = readGameStateSnapsho
       reputation: p.reputation && Object.keys(p.reputation).length > 0 ? { ...p.reputation } : null,
     },
     maxTechniqueSlots: getTechniqueSlots(p.realm),
-    equipment, inventory, techniques, craftingActions, stances, quests, characters, guild,
+    equipment, inventory, inventoryOmitted: carried.length - inventory.length, techniques, craftingActions, stances, quests, characters, guild,
     sect: extractSectContext(snapshot, typeof window === 'undefined' ? undefined : window.modAPI?.gameData),
     calendar: { year: snapshot.calendar.year ?? null, month: snapshot.calendar.month ?? null, day: snapshot.calendar.day ?? null },
-    activeEvent: Boolean(snapshot.gameEvent.gameEvent),
-    flagCount: Object.keys(snapshot.gameData.flags ?? {}).length,
     combat, crafting,
+    harmonies: extractHarmonies(),
     research: {
       queue: (snapshot.research?.queue ?? []).map((entry) => ({
         material: entry.material,
@@ -478,25 +538,40 @@ function formatCombat(combat: CombatContext): string {
   }
   const sl = kvLine(combat.playerStats, 'Stats');
   if (sl) lines.push(sl);
-  if (combat.logEntries !== null) lines.push(`Combat log entries: ${combat.logEntries}`);
+  if (combat.playerBuffs.length > 0) lines.push(`Player buffs: ${combat.playerBuffs.join(', ')}`);
+  const foe = combat.currentEnemy;
+  if (foe) {
+    lines.push(`Fighting now: ${foe.name} (${foe.realm}) HP: ${foe.hp}/${foe.maxHp}${foe.barrier > 0 ? `, barrier ${foe.barrier}` : ''}`);
+    if (foe.buffs.length > 0) lines.push(`Enemy buffs: ${foe.buffs.join(', ')}`);
+  }
+  if (combat.round !== null) lines.push(`Round: ${combat.round}`);
   return lines.join('\n');
+}
+
+function formatCraftBar(name: string, value: number, bar: CraftBar | undefined): string {
+  if (!bar) return `${name}:${value}`;
+  if (bar.next === null) return `${name}:${value} (first threshold ${bar.first})`;
+  return `${name}:${value}/${bar.next}${bar.max !== null ? ` (max ${bar.max})` : ''}`;
 }
 
 function formatCrafting(crafting: CraftingContext): string {
   const lines = ['', '=== CRAFTING ==='];
   if (crafting.recipe) lines.push(`Recipe: ${crafting.recipe}`);
   const vals: string[] = [];
-  if (crafting.completion !== null) vals.push(`Completion:${crafting.completion}`);
-  if (crafting.perfection !== null) vals.push(`Perfection:${crafting.perfection}`);
-  if (crafting.stability !== null) vals.push(`Stability:${crafting.stability}`);
+  if (crafting.completion !== null) vals.push(formatCraftBar('Completion', crafting.completion, crafting.bars?.completion));
+  if (crafting.perfection !== null) vals.push(formatCraftBar('Perfection', crafting.perfection, crafting.bars?.perfection));
+  if (crafting.stability !== null) vals.push(`Stability:${crafting.stability}${crafting.maxStability !== null ? `/${crafting.maxStability}` : ''}`);
   if (crafting.harmony !== null) vals.push(`Harmony:${crafting.harmony}`);
   if (vals.length > 0) lines.push(vals.join(' | '));
-  if (crafting.condition) lines.push(`Condition: ${crafting.condition}`);
-  if (crafting.harmonyType) {
+  if (crafting.condition) {
+    lines.push(`Condition: ${crafting.condition}${crafting.nextConditions.length > 0 ? ` | Next: ${crafting.nextConditions.join(', ')}` : ''}`);
+  }
+  if (crafting.buffs.length > 0) lines.push(`Buffs: ${crafting.buffs.join(', ')}`);
+  if (crafting.harmonyName) {
     lines.push(
-      `Selected harmony: ${crafting.harmonyType}` +
+      `Selected harmony: ${crafting.harmonyName}` +
         (crafting.complexityMultiplier !== null
-          ? ` (complexity x${crafting.complexityMultiplier})`
+          ? ` (complexity x${crafting.complexityMultiplier}, already in the thresholds)`
           : ''),
     );
   }
@@ -530,7 +605,7 @@ export function formatGameState(context: GameContext): string {
   lines.push(`Player: ${context.player.name} (${realm})`);
   const cal = context.calendar;
   lines.push(`Location: ${context.location} | ${cal.year !== null ? `Y${cal.year}/M${cal.month}/D${cal.day}` : 'Unknown date'}`);
-  lines.push(`Status: ${context.status}${context.autoBattle ? ' (Auto-Battle)' : ''}`);
+  lines.push(`Status: ${context.status}`);
 
   const vitals: string[] = [];
   if (context.player.hp !== null) vitals.push(`HP:${context.player.hp}`);
@@ -599,7 +674,7 @@ export function formatGameState(context: GameContext): string {
 
   // Inventory: always (compact one-liner)
   if (context.inventory.length > 0) {
-    lines.push('', `=== INVENTORY === ${context.inventory.map((i) => `${i.name} x${i.stacks}`).join(', ')}`);
+    lines.push('', `=== INVENTORY === ${context.inventory.map((i) => `${i.name} x${i.stacks}`).join(', ')}${context.inventoryOmitted > 0 ? ` (and ${context.inventoryOmitted} more carried stacks not listed here)` : ''}`);
   }
 
   // Quests: only when idle/event

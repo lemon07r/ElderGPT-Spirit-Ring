@@ -1,5 +1,5 @@
 export const STAT_FORMULAS = `\
-=== VERIFIED STAT GUIDANCE (AFNM 0.7.23) ===
+=== VERIFIED STAT GUIDANCE (AFNM 0.7.27) ===
 
 PHYSICAL STATS & FORGING:
 Derived base stats come from unified physical-stat scaling (inspectable via

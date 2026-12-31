@@ -12,7 +12,7 @@
   <a href="https://steamcommunity.com/sharedfiles/filedetails/?id=3701616500">
     <img src="https://img.shields.io/badge/Steam_Workshop-Subscribe-1b2838?logo=steam&logoColor=white" alt="Steam Workshop" />
   </a>
-  <img src="https://img.shields.io/badge/AFNM-0.7.23-blue" alt="Game Version" />
+  <img src="https://img.shields.io/badge/AFNM-0.7.27-blue" alt="Game Version" />
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License" />
 </p>
 
@@ -22,8 +22,8 @@ Want advice without tabbing out to a browser? ElderGPT Spirit Ring reads your li
 
 It is **read-only by design**: it does not automate combat, spend resources, or make choices for you.
 
-**Release 0.12.1 targets AFNM 0.7.23.** See the
-[release notes](docs/project/RELEASE_NOTES_0.12.1.md) for OpenRouter/setup fixes and runtime verification.
+**Release 0.13.0 targets AFNM 0.7.27.** See the
+[release notes](docs/project/RELEASE_NOTES_0.13.0.md) for clearer connection errors, more accurate combat and crafting context, and other changes.
 
 ## Features
 
@@ -35,8 +35,8 @@ It is **read-only by design**: it does not automate combat, spend resources, or 
 - 📝 **Player notes** — keep global preferences across chats; edit/delete them in
   Settings, or explicitly ask the Elder to remember something (up to 30 notes,
   500 characters each).
-- 🧠 **Focused game knowledge** — compact, verified crafting, combat, battles, and cultivation guidance follows your current activity, including nine harmonies, unified health, stat forging, and the 0.7.23 mechanics.
-- 🎯 **Live 0.7.23 context** — advice includes resolved harmony-augmented,
+- 🧠 **Focused game knowledge** — compact, verified crafting, combat, battles, and cultivation guidance follows your current activity, including nine harmonies, unified health, stat forging, and the 0.7.27 mechanics.
+- 🎯 **Live 0.7.27 context** — advice includes resolved harmony-augmented,
   attuned, and corrupted equipment (plus extra flames), Body Forging stat
   forging and Meridian Opening awakenings, active Battles state, selected
   crafting harmony/state, crafting auto-use, research, Core Formation altar
@@ -274,8 +274,7 @@ Authoritative project docs live in `docs/project/`:
 - Proactive hints are optional and can be disabled in Settings.
 - The mod is read-only — it never mutates game state, Redux store, or gameplay.
 - Lookups improve access to records, not the model's judgment. It can still
-  misunderstand data. Quest/location lookups and in-game translations were
-  checked only with mocks; no live in-game test was run for 0.11.0.
+  misunderstand data.
 
 ## Feedback
 

@@ -1,4 +1,4 @@
-import type { Translatable } from 'afnm-types';
+import type { Rarity, Realm, Translatable } from 'afnm-types';
 
 export function asDisplayString(
   value: Translatable | string | undefined,
@@ -22,4 +22,15 @@ export function asDisplayString(
     }
   }
   return fallback;
+}
+
+/** The name the game shows for a realm id, e.g. soulAscension is "Soul Transference". */
+export function realmDisplayName(realm: string): string {
+  const names = typeof window !== 'undefined' ? window.modAPI?.gameData?.realmToName : undefined;
+  return asDisplayString(names?.[realm as Realm], realm);
+}
+
+export function rarityDisplayName(rarity: string): string {
+  const names = typeof window !== 'undefined' ? window.modAPI?.gameData?.rarityToName : undefined;
+  return asDisplayString(names?.[rarity as Rarity], rarity);
 }

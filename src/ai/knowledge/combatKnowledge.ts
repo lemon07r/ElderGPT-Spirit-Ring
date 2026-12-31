@@ -1,5 +1,5 @@
 export const COMBAT_KNOWLEDGE = `\
-=== COMBAT SYSTEM (AFNM 0.7.23) ===
+=== COMBAT SYSTEM (AFNM 0.7.27) ===
 
 Combat executes ordered stances (with Timeline controls in Manual mode and
 completed-fight replays). The runtime determines technique-slot capacity from

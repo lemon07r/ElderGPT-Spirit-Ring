@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { buildApiMessages } from '../ai/messages';
 import * as agent from '../ai/agent';
 import { AIClient } from '../ai/client';
+import { clearModelLimitsCache } from '../ai/modelLimits';
 import { DEFAULT_SETTINGS, readSettingsSnapshot, updateSettings } from '../config/settings';
 import { extractContext, formatGameState, getSystemPrompt } from '../integration/contextEngine';
 import {
@@ -362,5 +363,23 @@ describe('chat turn pipeline and display metadata', () => {
     expect(buildApiMessages([{ role: 'user', content: 'Question' }, { role: 'assistant', content: 'Answer', lookups: [{ label: 'Private label', ok: false }], notice: 'Private notice' }])).toEqual([
       { role: 'user', content: 'Question' }, { role: 'assistant', content: 'Answer' },
     ]);
+  });
+
+  test('compaction uses the detected model window, not the generic default', async () => {
+    updateSettings({ modelId: 'home-model', gameLookups: false });
+    clearModelLimitsCache();
+    for (let i = 0; i < 4; i++) { appendUserMessage(`Q${i} ${'x'.repeat(4000)}`); appendAssistantMessage(`A${i}`); }
+    const summaries: string[] = [];
+    global.fetch = jest.fn(async (url, init) => {
+      if (String(url).endsWith('/api/v0/models')) return Response.json({ data: [{ id: 'home-model', max_context_length: 8192 }] });
+      const system = JSON.parse(String(init!.body)).messages[0].content;
+      if (system.includes('conversation summarizer')) summaries.push(system);
+      return Response.json({ choices: [{ message: { content: '## Session Context\nText' } }] });
+    }) as typeof fetch;
+    await sendChatTurn('First');
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(summaries).toHaveLength(0);
+    await sendChatTurn('Second');
+    expect(summaries).toHaveLength(1);
   });
 });

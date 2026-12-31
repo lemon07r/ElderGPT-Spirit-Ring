@@ -45,7 +45,8 @@ interface QueueEntry {
 }
 
 const MIN_PROACTIVE_INTERVAL_MS = 45_000;
-const queue: QueueEntry[] = [];
+/** Only the newest moment is worth advice once the cooldown ends. */
+let pending: QueueEntry | undefined;
 
 let hooksRegistered = false;
 let lifecycleStarted = false;
@@ -63,14 +64,14 @@ function rememberUnsubscribe(unsubscribe: unknown) {
 export function unregisterProactiveHooks() {
   if (typeof window === 'undefined') {
     hooksRegistered = false;
-    queue.length = 0;
+    pending = undefined;
     return;
   }
 
   const unsubscribers = window.__elderGptHookUnsubscribers ?? [];
   window.__elderGptHookUnsubscribers = [];
   hooksRegistered = false;
-  queue.length = 0;
+  pending = undefined;
 
   for (const unsubscribe of unsubscribers) {
     try {
@@ -138,23 +139,27 @@ async function processQueue() {
   isProcessing = true;
 
   try {
-    while (queue.length > 0) {
+    while (pending) {
       if (!hasProactiveConfig()) {
-        queue.length = 0;
+        pending = undefined;
         break;
       }
 
       await waitForCooldown();
 
-      const entry = queue.shift();
-      if (!entry) {
+      const entry: QueueEntry | undefined = pending;
+      pending = undefined;
+      // Settings or hooks may have been turned off during the cooldown.
+      if (!entry || !hasProactiveConfig()) {
         continue;
       }
 
-      // Skip if the user switched sessions since the trigger was enqueued
-      if (readChatSessionSnapshot().sessionId !== entry.sessionId) {
+      // Skip if the user switched sessions or is waiting for their own answer
+      if (readChatSessionSnapshot().sessionId !== entry.sessionId || readChatSessionSnapshot().isLoading) {
         continue;
       }
+      // Every request costs the player tokens, including skipped and failed ones.
+      lastProactiveAt = Date.now();
 
       const settings = readSettingsSnapshot();
       const context = extractContext(readGameStateSnapshot());
@@ -177,9 +182,15 @@ async function processQueue() {
           role: 'user',
           content: `${describeTrigger(entry.trigger)} Keep it to at most two short sentences. If there is no materially useful advice, reply with exactly "SKIP". Do not mention hooks, APIs, or system internals.`,
         },
-      ], { gameState: formatGameState(context) });
+      ], { gameState: formatGameState(context), allowEmpty: true, maxRetries: 0 });
 
-      if (response.text === 'SKIP' || response.stopped) {
+      if (response.error) {
+        // Nobody asked for this reply, so do not put its failure in the chat,
+        // where Retry would also rewind the player's last real answer.
+        console.warn(`${MOD_TAG} Proactive suggestion failed.`, response.errorDetail);
+        continue;
+      }
+      if (response.stopped || /^\W*skip\W*$/i.test(response.text)) {
         continue;
       }
 
@@ -188,8 +199,7 @@ async function processQueue() {
         continue;
       }
 
-      appendAssistantMessage(response.text, { error: response.error });
-      lastProactiveAt = Date.now();
+      appendAssistantMessage(response.text);
     }
   } catch (error) {
     console.warn(`${MOD_TAG} Proactive hook processing failed.`, error);
@@ -203,7 +213,7 @@ function enqueue(trigger: ProactiveTrigger) {
     return;
   }
 
-  queue.push({ trigger, sessionId: readChatSessionSnapshot().sessionId });
+  pending = { trigger, sessionId: readChatSessionSnapshot().sessionId };
   void processQueue();
 }
 

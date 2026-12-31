@@ -123,7 +123,10 @@ function matchRank(text: string, query: string): number {
   if (normalized.startsWith(query)) return 1;
   const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, 'u').test(normalized)) return 2;
-  return normalized.includes(query) ? 3 : Infinity;
+  if (normalized.includes(query)) return 3;
+  // Players and models rarely recall the exact wording or order of a name.
+  const words = query.split(/\s+/);
+  return words.length > 1 && words.every((word) => normalized.includes(word)) ? 4 : Infinity;
 }
 
 export function searchGameData(query: string, category: GameDataCategory | undefined, deps: GameLookupDependencies): LookupResult {
@@ -184,7 +187,7 @@ export function renderGameData(value: unknown, deps: GameLookupDependencies, max
       for (let index = 0; index < Math.min(value.length, 80); index++) {
         if (exhausted()) break;
         properties--;
-        chars -= depth * 2 + 4;
+        chars -= 1;
         const child = clean(value[index], depth + 1);
         if (child !== undefined) array.push(child);
       }
@@ -197,8 +200,8 @@ export function renderGameData(value: unknown, deps: GameLookupDependencies, max
         if (exhausted()) break;
         properties--;
         if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
-        if (key.length + depth * 2 + 6 >= chars) { truncated = true; chars = 0; break; }
-        chars -= key.length + depth * 2 + 6;
+        if (key.length + 4 >= chars) { truncated = true; chars = 0; break; }
+        chars -= key.length + 4;
         if (OMIT_FIELD.test(key)) continue;
         const child = clean((value as Record<string, unknown>)[key], depth + 1);
         if (child !== undefined) output[key] = child;
@@ -209,7 +212,7 @@ export function renderGameData(value: unknown, deps: GameLookupDependencies, max
     return result;
   };
   const cleaned = clean(value, 0);
-  return limitToolText((JSON.stringify(cleaned, null, 2) ?? 'No readable data.') + (truncated ? TRUNCATED : ''), max);
+  return limitToolText((JSON.stringify(cleaned) ?? 'No readable data.') + (truncated ? TRUNCATED : ''), max);
 }
 
 function itemSources(itemName: string, deps: GameLookupDependencies): string {

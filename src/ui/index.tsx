@@ -11,16 +11,6 @@ type ReactDomRuntime = typeof ReactDOM & {
   render?: (element: React.ReactElement, container: Element) => void;
 };
 
-type CreateRootReactDomRuntime = ReactDomRuntime & {
-  createRoot: NonNullable<ReactDomRuntime['createRoot']>;
-};
-
-export function canUseCreateRoot(
-  runtime: ReactDomRuntime,
-): runtime is CreateRootReactDomRuntime {
-  return typeof runtime.createRoot === 'function';
-}
-
 export function initUI() {
   console.log('[ElderGPT] Initializing UI injection...');
 
@@ -63,7 +53,7 @@ export function initUI() {
     // avoids the incompatible react-dom/client path that broke the installed build.
     const ReactDOMRuntime = (window.ReactDOM || ReactDOM) as ReactDomRuntime;
 
-    if (canUseCreateRoot(ReactDOMRuntime)) {
+    if (typeof ReactDOMRuntime.createRoot === 'function') {
       const root = ReactDOMRuntime.createRoot(rootDiv);
       root.render(ReactRuntime.createElement(ElderGPTApp));
     } else if (typeof ReactDOMRuntime.render === 'function') {

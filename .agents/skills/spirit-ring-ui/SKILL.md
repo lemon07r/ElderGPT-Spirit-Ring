@@ -18,7 +18,7 @@ The main UI is a persistent body-mounted React/MUI overlay plus targeted `inject
 - Keep the persistent root mounted to `document.body` until a deliberate architecture change replaces it.
 - Use the installed runtime's `window.React` and `window.ReactDOM.createRoot()` surface where bootstrap code expects it.
 - Preserve native mod-root event isolation for mouse, pointer, keyboard, input, focus, and wheel events. `src/ui/index.tsx` uses bubble-phase listeners (`capture: false`), not capture-phase listeners.
-- Use `injectUI()` for targeted affordances like the `combat-victory` Consult Spirit Ring button (`[aria-live="assertive"]`, placement `after`), not as a full overlay replacement yet. Both target and dialog remain in AFNM 0.7.17; no main-menu selector is used.
+- Use `injectUI()` for targeted affordances like the `combat-victory` Consult Spirit Ring button (`[aria-live="assertive"]`, placement `after`), not as a full overlay replacement yet. Both target and dialog remain in the game; no main-menu selector is used.
 
 ## State Boundaries
 
@@ -59,14 +59,13 @@ bun run ui:harness:serve
 Use the harness for open/close behavior, unread badges, sessions, settings,
 markdown, proactive messages, failure/Retry, and `Simulate Lookup Turn` (real
 Send/agent pipeline with mock fetch/data). Live game checks are only for
-runtime-specific overlay/injected UI behavior. The 0.11.0 lookup-row screenshot
-and expanded-label check were harness-only, not an in-game test.
+runtime-specific overlay/injected UI behavior.
 
 ## Gotchas
 
 1. **Game panels can steal events**: preserve native event stopping on the mod's overlay root without blocking its own control handlers.
 2. **ReactDOM import paths can differ**: keep bootstrap aligned with installed runtime globals.
-3. **Session pruning is intentional**: max 20 sessions; don't remove without UX/storage rationale.
+3. **Session pruning is intentional**: max 20 sessions, least recently used dropped; don't remove without UX/storage rationale.
 4. **Injected button opens the same overlay**: avoid duplicate chat roots.
 
 ## References

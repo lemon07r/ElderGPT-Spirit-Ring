@@ -1,5 +1,5 @@
 export const GAME_OVERVIEW = `\
-=== GAME OVERVIEW (AFNM 0.7.23) ===
+=== GAME OVERVIEW (AFNM 0.7.27) ===
 
 Ascend From Nine Mountains is a single-player Xianxia cultivation RPG. The
 player explores locations, resolves events, fights through ordered combat

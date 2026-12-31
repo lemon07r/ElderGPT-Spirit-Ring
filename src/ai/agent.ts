@@ -5,6 +5,7 @@ import { runTool, TOOL_DEFINITIONS, type ToolDependencies } from './tools';
 const noTools = new Set<string>();
 const FINAL_NOTE = 'Answer now with what you have.';
 const EMPTY_NOTE = 'The Elder could not form an answer from the records this time. Please ask a more specific question.';
+const TRUNCATED_NOTICE = 'The model hit its output limit before finishing. Raise Max Output in Settings, or ask for a shorter answer.';
 const UNSUPPORTED_NOTICE = 'This endpoint/model does not support lookups. Continuing without them for this app session.';
 
 function rejectsToolCapability(message: string): boolean {
@@ -115,6 +116,7 @@ export async function runAgentTurn(client: AIClient, history: Message[], options
           const chunk = append(EMPTY_NOTE);
           if (chunk) options.onChunk?.(chunk);
         }
+        if (result.truncated) notice = notice ? `${notice} ${TRUNCATED_NOTICE}` : TRUNCATED_NOTICE;
         return finish();
       }
       transcript.push({ role: 'assistant', content: result.text, toolCalls: result.toolCalls });

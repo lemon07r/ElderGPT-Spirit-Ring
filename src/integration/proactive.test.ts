@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, updateSettings } from "../config/settings";
-import { readChatSessionSnapshot } from '../ui/chatSession';
+import { readChatSessionSnapshot, resetChatSession, setChatLoading } from '../ui/chatSession';
 import {
   __testing as proactiveTesting,
   registerProactiveHooks,
@@ -238,5 +238,66 @@ describe("proactive hook lifecycle", () => {
     expect(body.messages[1].content).toMatch(/^<game_state captured_at_send>\n=== GAME STATE ===/);
     expect(body.messages[1].content).toContain('</game_state>\n\nThe player just entered Third Mountain.');
     expect(JSON.stringify(readChatSessionSnapshot().messages)).not.toContain('<game_state');
+  });
+
+  describe('request budget', () => {
+    const reply = (content: string) => Response.json({ choices: [{ message: { content } }] });
+    const start = () => {
+      const hookApi = installWindowWithHooks();
+      updateSettings({ proactiveEnabled: true });
+      registerProactiveHooks();
+      return hookApi.callbacks;
+    };
+    beforeEach(() => { jest.useFakeTimers(); resetChatSession(); });
+    afterEach(() => { setChatLoading(false); jest.useRealTimers(); });
+
+    it('spends the cooldown on skipped replies too, then asks only about the newest moment', async () => {
+      const fetchMock = jest.fn(async () => reply('SKIP.'));
+      global.fetch = fetchMock as unknown as typeof fetch;
+      const callbacks = start();
+      const before = readChatSessionSnapshot().messages;
+      callbacks.onLocationEnter!('First');
+      await jest.advanceTimersByTimeAsync(0);
+      callbacks.onLocationEnter!('Second');
+      callbacks.onLocationEnter!('Third');
+      await jest.advanceTimersByTimeAsync(44_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(200_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect((fetchMock.mock.calls as any)[1][1].body).toContain('just entered Third');
+      expect(readChatSessionSnapshot().messages).toEqual(before);
+    });
+
+    it('keeps its own failures out of the chat', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      global.fetch = jest.fn(async () => Response.json({ error: { message: 'Bad key' } }, { status: 401 })) as unknown as typeof fetch;
+      const callbacks = start();
+      const before = readChatSessionSnapshot().messages;
+      callbacks.onLocationEnter!('First');
+      await jest.advanceTimersByTimeAsync(0);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(readChatSessionSnapshot().messages).toEqual(before);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Proactive suggestion failed'), expect.stringContaining('Bad key'));
+    });
+
+    it.each([
+      ['a busy provider', async () => Response.json({ error: { message: 'Busy' } }, { status: 503 })],
+      ['a dropped connection', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ])('does not retry inside the cooldown after %s', async (_name, failing) => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      global.fetch = jest.fn(failing) as unknown as typeof fetch;
+      start().onLocationEnter!('First');
+      await jest.advanceTimersByTimeAsync(44_000);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('makes no request while the player waits for an answer', async () => {
+      global.fetch = jest.fn(async () => reply('Advice'));
+      const callbacks = start();
+      setChatLoading(true);
+      callbacks.onLocationEnter!('First');
+      await jest.advanceTimersByTimeAsync(0);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
   });
 });

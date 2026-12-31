@@ -1,4 +1,5 @@
 import type { ApiProvider } from '../config/settings';
+import { normalizeChatUrl } from './client';
 
 export interface ModelLimits {
   contextWindow: number;
@@ -99,13 +100,14 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
 
 async function probeAnthropic(baseUrl: string, apiKey: string, modelId: string): Promise<ModelLimits | null> {
   try {
-    const url = baseUrl.replace(/\/v1\/messages\/?$/, '').replace(/\/+$/, '');
-    const res = await fetchWithTimeout(`${url}/v1/models`, {
+    const res = await fetchWithTimeout(normalizeChatUrl(baseUrl, 'anthropic').replace(/\/messages$/, '/models'), {
       method: 'GET',
       headers: {
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
       },
+      // fetch would forward x-api-key to whatever host a redirect names.
+      redirect: 'error',
     });
     if (!res.ok) return null;
     const data = await res.json() as { data?: Array<{ id: string; max_input_tokens?: number; max_tokens?: number }> };
@@ -119,7 +121,7 @@ async function probeAnthropic(baseUrl: string, apiKey: string, modelId: string):
 
 async function probeLMStudio(baseUrl: string, modelId: string): Promise<ModelLimits | null> {
   try {
-    const url = baseUrl.replace(/\/v1\/chat\/completions\/?$/, '').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+    const url = normalizeChatUrl(baseUrl).replace(/\/v1\/chat\/completions$/, '');
     const res = await fetchWithTimeout(`${url}/api/v0/models`, { method: 'GET', headers: {} });
     if (!res.ok) return null;
     const data = await res.json() as { data?: Array<{ id: string; max_context_length?: number }> };
@@ -133,7 +135,7 @@ async function probeLMStudio(baseUrl: string, modelId: string): Promise<ModelLim
 
 async function probeOllama(baseUrl: string, modelId: string): Promise<ModelLimits | null> {
   try {
-    const url = baseUrl.replace(/\/v1\/chat\/completions\/?$/, '').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+    const url = normalizeChatUrl(baseUrl).replace(/\/v1\/chat\/completions$/, '');
     const res = await fetchWithTimeout(`${url}/api/show`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -212,7 +214,9 @@ export async function detectModelLimits(
   apiKey: string,
   provider: ApiProvider,
 ): Promise<ModelLimits> {
-  const key = `${provider}|${url}|${modelId}`;
+  // A cleared field must not send the key to the default host behind the player's back.
+  if (!url.trim()) return lookupStatic(modelId);
+  const key = JSON.stringify([provider, url, modelId, apiKey]);
   if (cacheKey === key && cachedLimits) return cachedLimits;
 
   let result: ModelLimits | null = null;
@@ -231,6 +235,11 @@ export async function detectModelLimits(
   cachedLimits = limits;
   cacheKey = key;
   return limits;
+}
+
+/** Already detected limits for this connection, or the static table. Never waits on the network. */
+export function getKnownModelLimits(url: string, modelId: string, apiKey: string, provider: ApiProvider): ModelLimits {
+  return cachedLimits && cacheKey === JSON.stringify([provider, url, modelId, apiKey]) ? cachedLimits : lookupStatic(modelId);
 }
 
 export function getStaticModelLimits(modelId: string): ModelLimits {

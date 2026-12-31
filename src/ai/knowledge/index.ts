@@ -2,7 +2,7 @@ import type { GameContext } from '../../integration/contextEngine';
 import { estimateTokens } from '../tokenEstimator';
 import { GAME_OVERVIEW } from './gameOverview';
 import { COMBAT_KNOWLEDGE } from './combatKnowledge';
-import { CRAFTING_KNOWLEDGE } from './craftingKnowledge';
+import { craftingKnowledge } from './craftingKnowledge';
 import { CULTIVATION_KNOWLEDGE } from './cultivationKnowledge';
 import { STAT_FORMULAS } from './statFormulas';
 
@@ -27,7 +27,7 @@ export function selectKnowledge(context: GameContext, tokenBudget: number): stri
     // Stat formulas are useful for combat math
     tryAdd(sections, STAT_FORMULAS, budget);
   } else if (context.status === 'Crafting') {
-    tryAdd(sections, CRAFTING_KNOWLEDGE, budget);
+    tryAdd(sections, craftingKnowledge(context.harmonies), budget);
     // Stat formulas help with crafting stat reasoning
     tryAdd(sections, STAT_FORMULAS, budget);
   } else {
@@ -49,7 +49,7 @@ export function selectKnowledge(context: GameContext, tokenBudget: number): stri
     tryAdd(sections, COMBAT_KNOWLEDGE, budget);
   }
   if (context.crafting && context.status !== 'Crafting') {
-    tryAdd(sections, CRAFTING_KNOWLEDGE, budget);
+    tryAdd(sections, craftingKnowledge(context.harmonies), budget);
   }
 
   return sections.join('\n\n');

@@ -39,6 +39,15 @@ describe('compaction message hygiene', () => {
     expect(await compactConversation(messages, new AIClient('http://localhost', ''))).toEqual({ messages, compacted: false });
   });
 
+  test.each([
+    ['empty', { choices: [{ message: { content: '' } }] }],
+    ['cut off', { choices: [{ finish_reason: 'length', message: { content: '## Session Context\nThe pla' } }] }],
+  ])('an %s summary never replaces the history', async (_name, reply) => {
+    global.fetch = jest.fn().mockResolvedValue(Response.json(reply));
+    const messages = Array.from({ length: 10 }, (_, index): Message => ({ role: index % 2 ? 'assistant' : 'user', content: `Message ${index}` }));
+    expect(await compactConversation(messages, new AIClient('http://localhost', ''))).toEqual({ messages, compacted: false });
+  });
+
   test('uses the larger of reported input and fresh character estimates, falling back when absent', () => {
     const messages = Array.from({ length: 10 }, (_, index): Message => ({ role: index % 2 ? 'assistant' : 'user', content: 'Short' }));
     expect(needsCompaction(10, messages, 1000, 100)).toBe(false);

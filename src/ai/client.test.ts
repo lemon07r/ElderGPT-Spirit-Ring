@@ -16,6 +16,17 @@ describe('AIClient', () => {
     );
   });
 
+  test.each([
+    ['https://generativelanguage.googleapis.com/v1beta/openai/', 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'],
+    ['https://api.z.ai/api/paas/v4', 'https://api.z.ai/api/paas/v4/chat/completions'],
+    ['http://localhost:1234/v1/models', 'http://localhost:1234/v1/chat/completions'],
+    ['192.168.1.20:1234', 'http://192.168.1.20:1234/v1/chat/completions'],
+    ['10.example.com/v1', 'https://10.example.com/v1/chat/completions'],
+    ['https://example.com/custom/route', 'https://example.com/custom/route'],
+  ])('completes the documented base URL %s', (url, endpoint) => {
+    expect(normalizeChatUrl(url)).toBe(endpoint);
+  });
+
   test('normalizes Anthropic URLs to messages endpoints', () => {
     expect(normalizeChatUrl('https://api.anthropic.com', 'anthropic')).toBe(
       'https://api.anthropic.com/v1/messages',
@@ -24,7 +35,7 @@ describe('AIClient', () => {
       'https://api.anthropic.com/v1/messages',
     );
     expect(normalizeChatUrl('https://api.minimax.io/anthropic', 'anthropic')).toBe(
-      'https://api.minimax.io/anthropic/messages',
+      'https://api.minimax.io/anthropic/v1/messages',
     );
   });
 
@@ -207,7 +218,11 @@ describe('AIClient', () => {
       expect(normalizeChatUrl('https://openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1/chat/completions');
       expect(normalizeChatUrl('openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1/chat/completions');
       expect(normalizeChatUrl('www.openrouter.ai/api/v1')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('https://openrouter.ai/anthropic/claude-haiku-5.5')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('https://openrouter.ai/api/v1/models?q=x', 'anthropic')).toBe('https://openrouter.ai/api/v1/messages');
       expect(normalizeChatUrl('https://openrouter.ai/api', 'anthropic')).toBe('https://openrouter.ai/api/v1/messages');
+      expect(normalizeChatUrl('https://openrouter.ai/v1/messages')).toBe('https://openrouter.ai/api/v1/chat/completions');
+      expect(normalizeChatUrl('https://openrouter.ai/v1/chat/completions', 'anthropic')).toBe('https://openrouter.ai/api/v1/messages');
       expect(normalizeChatUrl('localhost:1234')).toBe('http://localhost:1234/v1/chat/completions');
       expect(normalizeChatUrl('https://openrouter.ai/api/v1/messages', 'openai')).toBe(
         'https://openrouter.ai/api/v1/chat/completions',
@@ -265,7 +280,7 @@ describe('AIClient', () => {
       const errResult = await client.testConnection();
       expect(errResult.ok).toBe(false);
       expect(errResult.status).toBe(401);
-      expect(errResult.error).toBe('Invalid key [REDACTED]');
+      expect(errResult.error).toMatch(/^Invalid key \[REDACTED\]\. openrouter\.ai refused the API key/);
     });
   });
 });

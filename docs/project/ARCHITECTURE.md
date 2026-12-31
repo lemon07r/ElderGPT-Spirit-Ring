@@ -3,7 +3,7 @@ title: Mod Architecture
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-12-03
+last_verified: 2026-12-31
 source_of_truth: src/integration, src/ui, src/ai, src/config, installed AFNM runtime
 review_cycle_days: 30
 related_files: src/integration/index.ts,src/integration/gameState.ts,src/integration/contextEngine.ts,src/integration/gameLookup.ts,src/integration/proactive.ts,src/ui/chatTurn.ts,src/ui/chatSession.ts,src/ui/sessionManager.ts,src/config/settings.ts,src/ai/agent.ts,src/ai/client.ts,src/ai/messages.ts,src/ai/tools.ts,src/ai/usage.ts
@@ -32,7 +32,7 @@ The current architecture has seven parts:
    return/glyph state and Core Formation altar aggregates are also exposed.
    `sectContext.ts` reads rank/services, carried vault slips, and accepted
    missions; quest focus, forging/awakenings, battles, extra flames, equipment
-   attunements/corruption, and deferred history translations follow 0.7.23 state.
+   attunements/corruption, and deferred history translations follow 0.7.27 state.
 
 3. `src/ai/knowledge/`
    Dynamic game knowledge system. Maintains compiled knowledge blocks for crafting, combat, cultivation, and stat formulas that are injected into prompts based on current game state. The selector uses budget-based `tryAdd()` to prioritize status-relevant knowledge first, then complementary blocks if budget allows.
@@ -54,7 +54,7 @@ The current architecture has seven parts:
    Stop/Retry state, lookup rows, and one-time capability notices.
 
 6. `src/ui/chatSession.ts` and `src/ui/sessionManager.ts`
-   Conversation history, unread state, loading state, and session persistence. Sessions are stored in localStorage with auto-naming. The session manager handles CRUD, active session tracking, and automatic pruning at 20 sessions.
+   Conversation history, unread state, loading state, and session persistence. Sessions are stored in localStorage with auto-naming. The session manager handles CRUD, active session tracking, and automatic pruning of the least recently used beyond 20 sessions.
    Persist text and optional error/stopped/lookup/notice metadata only, never raw
    tool protocol or live-state attachments. Old sessions require no migration.
 
@@ -124,12 +124,10 @@ Note: `onBeforeCombat` is now adopted as a read-only advisor hook (returns input
 
 - Lookups require a tool-capable model. Rejected tools fall back to ordinary chat
   for that endpoint/model until app restart; silently ignored tools are allowed.
-- Source-only registry probes cannot initialize quests/locations fully; their
-  lookup paths and in-game translations/resolvers are verified only with mocks.
-  Static item sources are partial, and real shop/vault sources remain unverified.
-- Provider smoke tests use mocked game data, not a running game. No live in-game
-  test was performed for 0.11.0.
-
-- Auto-battle state is still not cleanly exposed in the typed snapshot surface, so proactive suppression based on auto-battle remains a documented limitation.
+- Lookups are checked by sampling the real renderer (`runtime:lookup-check`), not
+  exhaustively. Static item sources are partial.
+- Provider smoke tests use mocked game data, not a running game.
+- Auto-battle is local state of the game's combat screen and never reaches the
+  snapshot, so proactive hints cannot be suppressed for it.
 - The persistent overlay still mounts to `document.body`; `injectUI()` is used as a complement, not a full replacement, because slot coverage across every relevant screen/dialog is still a maintenance concern.
-- Proactive suggestions are rate-limited and intentionally conservative. The hook layer should stay small and should not become a generic automation engine.
+- Proactive suggestions are intentionally conservative: at most one attempt per 45 seconds (skipped and failed ones count) without transient retries (a rejected optional parameter is still resent without it), only for the newest moment, none while the player waits for an answer, and failures go to the console rather than the chat. The hook layer should stay small and should not become a generic automation engine.

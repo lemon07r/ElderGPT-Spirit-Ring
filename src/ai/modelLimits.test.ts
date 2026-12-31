@@ -56,4 +56,24 @@ describe('modelLimits', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('https://openrouter.ai/api/v1/models', expect.anything());
   });
+
+  test('probes the models list beside the resolved endpoint, and again once a refused key is corrected', async () => {
+    const fetchMock = jest.fn()
+      .mockResolvedValueOnce(new Response('', { status: 401 }))
+      .mockResolvedValueOnce(Response.json({ data: [{ id: 'new-claude', max_input_tokens: 500_000, max_tokens: 9000 }] }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const probe = (key: string) => detectModelLimits('api.anthropic.com/v1', 'new-claude', key, 'anthropic');
+    expect((await probe('sk-typo')).contextWindow).toBe(32768);
+    expect((await probe('sk-right')).contextWindow).toBe(500_000);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.anthropic.com/v1/models');
+  });
+
+  test('never sends the key to a default or redirected host', async () => {
+    const fetchMock = jest.fn().mockResolvedValue(new Response('', { status: 404 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+    await detectModelLimits('  ', 'custom-model', 'sk-custom', 'anthropic');
+    expect(fetchMock).not.toHaveBeenCalled();
+    await detectModelLimits('https://proxy.example/anthropic', 'custom-model', 'sk-custom', 'anthropic');
+    expect(fetchMock).toHaveBeenCalledWith('https://proxy.example/anthropic/v1/models', expect.objectContaining({ redirect: 'error' }));
+  });
 });

@@ -36,8 +36,28 @@ export interface CombatContext {
   playerHp: number | null;
   playerMaxHp: number | null;
   playerStats: Record<string, number> | null;
+  playerBuffs: string[];
+  /** The foe being fought now; enemyNames also lists those still to come. */
+  currentEnemy: {
+    name: string;
+    realm: string;
+    hp: number;
+    maxHp: number;
+    barrier: number;
+    buffs: string[];
+  } | null;
+  round: number | null;
   isSpar: boolean;
-  logEntries: number | null;
+}
+
+export interface CraftBar {
+  value: number;
+  /** The bar's first 100%, sublime complexity included. Each further step needs 1.3x more. */
+  first: number;
+  /** What the game's bar counts towards now; null when its helpers are unavailable. */
+  next: number | null;
+  /** Where the bar stops; null when unlimited or unknown. */
+  max: number | null;
 }
 
 export interface CraftingContext {
@@ -45,11 +65,16 @@ export interface CraftingContext {
   completion: number | null;
   perfection: number | null;
   stability: number | null;
+  bars: { completion: CraftBar; perfection: CraftBar } | null;
+  maxStability: number | null;
   harmony: number | null;
   harmonyType: RecipeHarmonyType | null;
+  harmonyName: string | null;
   harmonyState: HarmonyData | null;
   complexityMultiplier: number | null;
   condition: string | null;
+  nextConditions: string[];
+  buffs: string[];
   step: number | null;
   consumedPills: number;
   autoUseItems: Array<string | null>;
@@ -83,7 +108,6 @@ export interface SoulShardDelveContext {
     thresholdIndex: number;
     sourcePower: number;
     sourceItem: string | null;
-    placedShardCount: number;
   } | null;
 }
 
@@ -131,7 +155,6 @@ export interface GameContext {
   status: string;
   screen: string;
   location: string;
-  autoBattle: boolean | null;
   player: {
     name: string;
     realm: string | null;
@@ -151,6 +174,8 @@ export interface GameContext {
   maxTechniqueSlots: number | null;
   equipment: EquipmentPiece[];
   inventory: InventoryEntry[];
+  /** Carried items left out of `inventory` to bound the prompt. */
+  inventoryOmitted: number;
   techniques: string[];
   craftingActions: string[];
   stances: { name: string; techniques: string[] }[];
@@ -164,10 +189,10 @@ export interface GameContext {
   guild: { name: string; rank: number; approval: number } | null;
   sect: SectContext | null;
   calendar: { year: number | null; month: number | null; day: number | null };
-  activeEvent: boolean;
-  flagCount: number;
   combat: CombatContext | null;
   crafting: CraftingContext | null;
+  /** Every harmony the running game (and its mods) defines; empty when unreadable. */
+  harmonies: Array<{ name: string; complexity: number }>;
   research: ResearchContext;
   coreFormationAltars: CoreFormationAltarContext | null;
   forging: ForgingBreakthroughContext | null;

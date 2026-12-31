@@ -7,6 +7,7 @@ import {
   setChatOpen,
   replaceMessages,
 } from './chatSession';
+import { listSessions, loadSession, saveSession } from './sessionManager';
 
 describe('chatSession', () => {
   beforeEach(() => {
@@ -55,4 +56,26 @@ describe('chatSession', () => {
     resetChatSession();
     expect(readChatSessionSnapshot().reportedInputTokens).toBeUndefined();
   });
+});
+
+test('the session cap drops the least recently used chat, not the oldest one still in use', () => {
+  const store = new Map<string, string>();
+  (globalThis as any).window = { localStorage: {
+    getItem: (key: string) => store.get(key) ?? null,
+    setItem: (key: string, value: string) => store.set(key, value),
+    removeItem: (key: string) => store.delete(key),
+  } };
+  try {
+    const save = (id: string, updatedAt: number) => saveSession({
+      id, name: id, createdAt: 0, updatedAt, messages: [{ role: 'user', content: id }],
+    });
+    for (let i = 0; i < 20; i++) save(`chat-${i}`, i);
+    save('chat-0', 100);
+    save('chat-new', 101);
+    expect(loadSession('chat-0')?.messages).toHaveLength(1);
+    expect(loadSession('chat-1')).toBeNull();
+    expect(listSessions()).toHaveLength(20);
+  } finally {
+    delete (globalThis as any).window;
+  }
 });

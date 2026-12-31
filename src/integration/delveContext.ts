@@ -31,7 +31,6 @@ export function extractSoulShardDelve(
           thresholdIndex: progression.thresholdIndex,
           sourcePower: progression.sourcePower,
           sourceItem: progression.sourceItem ?? null,
-          placedShardCount: progression.placedShards.length,
         }
       : null,
   };

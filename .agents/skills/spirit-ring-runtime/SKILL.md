@@ -50,15 +50,23 @@ ElderGPT Spirit Ring is a read-only advisor. Runtime integration observes the ga
   Lookup guidance depends on gameLookups; disabled retains the CANNOT-see rule.
   The single API builder attaches state only to the latest player message;
   tool results/final notes must not move that target or enter persistence.
-- AFNM 0.7.17 event history text/name overrides are `Translatable`; resolve display text through `utils.t()` on each extraction, never send objects as strings.
+- Take names and numbers from `modAPI.gameData` (`realmToName`, `rarityToName`,
+  `harmonyConfigs`) with an explicit fallback, not from literals.
+- Proactive requests cost the player tokens: one attempt per 45 seconds, no retries, newest
+  moment only, failures to the console and never into the chat.
+- Crafting `harmonyType` is set on every craft but only used when
+  `recipe.isSublimeCraft`. `recipeStats.completion/perfection` are first thresholds;
+  use `getBonusAndChance`/`getMax*` for what the bar shows. Evaluating the buffs'
+  `bonusMaximumQuality` for that cap is the one allowed scaling call.
+- Event history text/name overrides are `Translatable`; resolve display text through `utils.t()` on each extraction, never send objects as strings.
 - Sect rank/services are on `snapshot.sect`; accepted missions are on location building state plus quests, and vault slips are inventory items identified by vault definitions. Keep these lists compact and read-only.
 - Crafting stats use `qiCostReduction`, `qiCostPenalty`, `stabilityCostReduction`, and `stabilityCostPenalty`, not the removed percentage-cost multipliers. There are nine built-in harmonies.
 
 ## Lookup Verification Limits
 
 `bun run runtime:lookup-check` boots the extracted real AFNM renderer/mod loader
-in isolated Chromium, not the game binary. On `0.7.17-d8ae6ce`, assertions cover
-2–4 sampled entries in all 17 populated categories, including quests/locations,
+in isolated Chromium, not the game binary. On `0.7.27-4a77660`, assertions cover
+2–4 sampled entries in all 18 populated categories, including quests/locations,
 English translation/tag readability, caps, timings, unchanged snapshots, and six
 exact static Sources comparisons. German checks cover 11 entries in three
 categories through the real translation module. `mystical_regions` is empty in

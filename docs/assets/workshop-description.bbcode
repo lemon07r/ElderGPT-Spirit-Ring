@@ -1,14 +1,14 @@
-[h1]ElderGPT Spirit Ring 0.12.1 — AFNM 0.7.23[/h1]
+[h1]ElderGPT Spirit Ring 0.13.0 — AFNM 0.7.27[/h1]
 [i]A read-only, context-aware AI advisor inside Ascend From Nine Mountains.[/i]
 
 Bring your own OpenAI-compatible or Anthropic model and ask for advice without leaving the game. ElderGPT reads the current run through the official ModAPI, builds a focused context snapshot, and adds relevant game-mechanics guidance to each conversation.
 
-[h2]What's new in 0.12.1[/h2]
+[h2]What's new in 0.13.0[/h2]
 [list]
-[*][b]OpenRouter & endpoint normalization fixes[/b] — automatically normalizes OpenRouter URLs ([code]https://openrouter.ai[/code], [code]/api[/code], [code]/api/v1[/code], or schemeless hosts), swaps [code]/chat/completions[/code] ↔ [code]/messages[/code] on provider mismatch, and detects model context/output limits directly from OpenRouter.
-[*][b]Electron Ctrl+V paste fix[/b] — allows native Chromium/Electron paste to run first in chat and Settings inputs instead of blocking it on [code]file://[/code].
-[*][b]Easier Settings & diagnostics[/b] — added Quick Presets ([b]OpenRouter[/b], [b]OpenAI[/b], [b]Anthropic[/b], [b]Local[/b]), resolved endpoint preview, OpenRouter [code]provider/model[/code] guidance, API key [b]Show/Hide[/b] toggle, and a [b]Test Connection[/b] button, plus clearer upstream and HTML error diagnostics.
-[*][b]AFNM 0.7.23 support (from 0.12.0)[/b] — refreshed combat, Battles, crafting, forging, and progression knowledge, richer live context (extra flames, attunements, corruption, Body Forging/Meridian Opening), and [code]physical_stats[/code] lookup.
+[*][b]AFNM 0.7.27 support[/b] — revalidated against the current game and updated the crafting guidance for the new crit conversion and Eccentric Decree rules.
+[*][b]Clearer connection errors[/b] — a failed connection now says what to check: key, credit, model ID, URL, timeout, or an unreachable server.
+[*][b]Better live context[/b] — the advisor sees the current foe's health and buffs, and craft progress towards the next threshold.
+[*][b]More forgiving OpenRouter setup[/b] — any openrouter.ai link, including a model page, now resolves to the right API address. Setup presets and a [b]Test Connection[/b] button are in Settings.
 [/list]
 
 [h2]Highlights[/h2]

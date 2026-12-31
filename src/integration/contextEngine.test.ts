@@ -282,12 +282,6 @@ describe('extractContext', () => {
     );
   });
 
-  it('returns empty recentEvents when no persistent event log exists', () => {
-    const snapshot = createSnapshot();
-    const context = extractContext(snapshot);
-    expect(context.recentEvents).toEqual([]);
-  });
-
   it('extracts the most recent 5 persistent event log entries', () => {
     const entries = Array.from({ length: 7 }, (_, i) => ({
       year: 2,
@@ -342,21 +336,6 @@ describe('extractContext', () => {
     });
     const context = extractContext(snapshot);
     expect(context.crafting?.companion).toBe('Elder Mei');
-  });
-
-  it('sets crafting companion to null when no craftingTeamUpOverride', () => {
-    const snapshot = createSnapshot({
-      crafting: {
-        player: undefined,
-        recipe: { name: 'Iron Pill (I)' } as RootState['crafting']['recipe'],
-        recipeStats: undefined,
-        progressState: undefined,
-        consumedPills: 0,
-        craftingLog: [],
-      },
-    });
-    const context = extractContext(snapshot);
-    expect(context.crafting?.companion).toBeNull();
   });
 
   it('normalizes combat and crafting state from the live snapshot shape', () => {
@@ -558,7 +537,7 @@ describe('extractContext', () => {
 
   it.each(['captivatingCadence', 'returningCycle'] as const)('preserves %s and split crafting costs', (harmonyType) => {
     const snapshot = createSnapshot();
-    snapshot.crafting.recipe = { name: 'Test Craft', harmonyTypeOverride: harmonyType } as NonNullable<RootState['crafting']['recipe']>;
+    snapshot.crafting.recipe = { name: 'Test Craft', harmonyTypeOverride: harmonyType, isSublimeCraft: true } as NonNullable<RootState['crafting']['recipe']>;
     snapshot.crafting.player = {
       stats: { qiCostReduction: 20, qiCostPenalty: 10, stabilityCostReduction: 30, stabilityCostPenalty: 5 },
     } as RootState['crafting']['player'];
@@ -678,5 +657,94 @@ describe('extractContext', () => {
     expect(prompt).toContain('Awakenings: eyes=Heavenjudging Eyes');
     expect(prompt).toContain('=== BATTLE ===');
     expect(prompt).toContain('Encounter: Sect Raid (coreFormation; active; cleared=1)');
+  });
+
+  it('shows the current foe, buffs and round instead of only enemy names', () => {
+    const snapshot = createSnapshot();
+    const entity = (name: string, stats: object, buffs: object[]) => ({ name, realm: 'bodyForging', realmProgress: 'Late', stats, buffs });
+    snapshot.combat.playerState = entity('Lan', { hp: 50, maxhp: 100 }, [{ name: 'Flow', stacks: 3 }]) as never;
+    snapshot.combat.enemyState = entity('Moss Rat', { hp: 40, maxhp: 90, barrier: 12 }, [{ name: 'Rot', stacks: 2 }]) as never;
+    const prompt = formatGameState(extractContext(snapshot));
+    expect(prompt).toContain('Player buffs: Flow x3');
+    expect(prompt).toContain('Fighting now: Moss Rat (bodyForging Late) HP: 40/90, barrier 12');
+    expect(prompt).toContain('Enemy buffs: Rot x2');
+  });
+
+  it('labels first thresholds when the game helpers are missing, and shows the condition forecast and active buffs', () => {
+    const snapshot = createSnapshot();
+    snapshot.crafting.recipe = { name: 'Test Craft' } as never;
+    snapshot.crafting.recipeStats = { completion: 200, perfection: 150, stability: 60, harmonyType: 'forge' } as never;
+    snapshot.crafting.progressState = {
+      completion: 80, perfection: 30, stability: 40, stabilityPenalty: 5, condition: 'positive', nextConditions: ['neutral', 'negative'],
+    } as never;
+    snapshot.crafting.player = { stats: {}, buffs: [{ name: 'Focus', stacks: 4 }] } as never;
+    const prompt = formatGameState(extractContext(snapshot));
+    expect(prompt).toContain('Completion:80 (first threshold 200) | Perfection:30 (first threshold 150) | Stability:40/55');
+    expect(prompt).toContain('Condition: positive | Next: neutral, negative');
+    expect(prompt).toContain('Buffs: Focus x4');
+  });
+
+  it('says how many carried stacks were left out, so a missing item is not reported as unowned', () => {
+    const snapshot = createSnapshot();
+    snapshot.inventory.items = Array.from({ length: 53 }, (_, i) => ({ name: `Item ${i}`, stacks: 1 }));
+    expect(formatGameState(extractContext(snapshot))).toContain('(and 3 more carried stacks not listed here)');
+    snapshot.inventory.items = snapshot.inventory.items.slice(0, 50);
+    expect(formatGameState(extractContext(snapshot))).not.toContain('not listed here');
+  });
+
+  it('uses the running game\'s realm names and harmony registry in state and knowledge', () => {
+    (globalThis as typeof globalThis & { window: Window }).window = {
+      modAPI: { gameData: {
+        realmToName: { soulAscension: 'Soul Transference' },
+        harmonyConfigs: { forge: { name: 'Forge Works', complexityMultiplier: 1.4 }, modded: { name: 'Modded Hymn', complexityMultiplier: 2 } },
+      } } as unknown as ModAPI,
+    } as Window;
+    try {
+      const snapshot = createSnapshot();
+      snapshot.player.player.realm = 'soulAscension';
+      snapshot.crafting.recipe = { name: 'Test Craft', harmonyTypeOverride: 'forge', isSublimeCraft: true } as never;
+      const context = extractContext(snapshot);
+      const prompt = formatGameState(context);
+      expect(prompt).toContain('(Soul Transference - Early)');
+      expect(prompt).toContain('Selected harmony: Forge Works (complexity x1.4');
+      const knowledge = selectKnowledge(context, 2000);
+      expect(knowledge).toContain('- Forge Works x1.4\n- Modded Hymn x2');
+      expect(knowledge).not.toContain('Forge Works x1.2');
+    } finally {
+      delete (globalThis as Partial<{ window: Window }>).window;
+    }
+  });
+
+  it('shows the threshold each craft bar counts towards now, held at its boosted cap', () => {
+    const getMaxCompletion = jest.fn(() => ({ flat: 230, percentage: 200 }));
+    (globalThis as typeof globalThis & { window: Window }).window = {
+      modAPI: { gameData: {}, utils: {
+        getBonusAndChance: (value: number) => ({ guaranteed: 2, bonusChance: 0.1, nextThreshold: value + 19.5 }),
+        evaluateScaling: (scaling: { value: number }) => scaling.value,
+        getMaxCompletion,
+        getMaxPerfection: () => ({ flat: Infinity, percentage: Infinity }),
+      } } as unknown as ModAPI,
+    } as Window;
+    try {
+      const snapshot = createSnapshot();
+      snapshot.crafting.recipe = { name: 'Test Craft' } as never;
+      snapshot.crafting.recipeStats = { completion: 100, perfection: 100, stability: 60, harmonyType: 'formless' } as never;
+      snapshot.crafting.progressState = { completion: 225, perfection: 250, stability: 40, stabilityPenalty: 0 } as never;
+      snapshot.crafting.player = { stats: {}, buffs: [{ name: 'Lift', stacks: 1, bonusMaximumQuality: { value: 1.7 } }] } as never;
+      expect(formatGameState(extractContext(snapshot))).toContain('Completion:225/230 (max 230) | Perfection:250/269 | Stability:40/60');
+      expect(getMaxCompletion).toHaveBeenCalledWith(snapshot.crafting.recipe, snapshot.crafting.recipeStats, snapshot.player.player.realm, 1);
+    } finally {
+      delete (globalThis as Partial<{ window: Window }>).window;
+    }
+  });
+
+  it('does not report the unused default harmony of a normal craft', () => {
+    const snapshot = createSnapshot();
+    snapshot.crafting.recipe = { name: 'Test Craft', isSublimeCraft: false } as never;
+    snapshot.crafting.recipeStats = { completion: 100, perfection: 100, stability: 60, harmonyType: 'formless' } as never;
+    snapshot.crafting.progressState = { completion: 1, perfection: 1, stability: 40, harmonyTypeData: { recommendedTechniqueTypes: [] } } as never;
+    const context = extractContext(snapshot);
+    expect(context.crafting).toMatchObject({ harmonyType: null, complexityMultiplier: null, harmonyState: null });
+    expect(formatGameState(context)).not.toMatch(/Selected harmony|Harmony state/);
   });
 });

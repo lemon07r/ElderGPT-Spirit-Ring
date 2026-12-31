@@ -42,7 +42,6 @@ test('normalizes the 0.7.6 soul-shard run and progression shape', () => {
       }),
       progression: expect.objectContaining({
         accumulatedQither: 100,
-        placedShardCount: 2,
       }),
     }),
   );

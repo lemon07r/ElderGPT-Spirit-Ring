@@ -1,6 +1,6 @@
 import type { Item, ItemDesc, RecipeHarmonyType, Translatable } from 'afnm-types';
 import type { EquipmentPiece } from './contextTypes';
-import { asDisplayString } from './displayText';
+import { asDisplayString, rarityDisplayName, realmDisplayName } from './displayText';
 
 function nonZeroMap(
   source: Record<string, unknown> | undefined,
@@ -53,14 +53,13 @@ export function buildEquipmentPiece(
     'charisma',
     'qiAbsorption',
     'speed',
-    'qi',
     'masteryPoints',
   ]) {
     const value = record?.[key];
     if (typeof value === 'number' && value !== 0) extras[key] = value;
   }
-  if (full?.rarity) extras.rarity = full.rarity;
-  if (full?.realm && full.realm !== 'any') extras.realm = full.realm;
+  if (full?.rarity) extras.rarity = rarityDisplayName(full.rarity);
+  if (full?.realm && full.realm !== 'any') extras.realm = realmDisplayName(full.realm);
   const augment = full?.harmonyAugment ?? desc.harmonyAugment;
   const rawAttunements = full?.attunements ?? desc.attunements ?? [];
   const attunements = rawAttunements

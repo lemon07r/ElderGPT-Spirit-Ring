@@ -55,6 +55,10 @@ The AI layer sends user-supplied game context and chat history to a configured e
 - Results carry optional error/stopped flags. Stop preserves partial text and
   aborts the loop, including retries/backoff. UI Retry reuses Send without
   duplicating the player message.
+- Every failure a player can act on gets a hint in `src/ai/connectionHelp.ts`; keep the
+  provider's own reason in front of it. HTTP 200 without a chat reply is a failure.
+  Redact every value a hint quotes. Truncated replies never return tool calls.
+- Automatic requests must not send the key to a default or redirected host.
 - Respect user-configured timeouts and output limits.
 - Streaming is byte-idle timeout (thinking/keepalives reset it); non-streaming
   is total request timeout. Retry network/429/500/502/503/504 at most twice
@@ -71,6 +75,7 @@ The AI layer sends user-supplied game context and chat history to a configured e
   Use max(reported input + estimated history growth since that request, fresh
   prompt/history estimate) + output reserve; estimate alone if usage is absent.
 - Keep the last 6 messages verbatim.
+- Never replace history with a failed, empty, cut-off or stopped summary.
 - Merge into any prior summary instead of starting over.
 - Insert the summary as a system message rendered as a chat divider.
 

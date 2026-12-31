@@ -3,7 +3,7 @@ title: Context Engine
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-12-03
+last_verified: 2026-12-31
 source_of_truth: src/integration/contextEngine.ts + src/integration/gameState.ts + src/integration/gameLookup.ts + src/ai/knowledge/
 review_cycle_days: 30
 related_files: src/integration/contextEngine.ts,src/integration/gameState.ts,src/integration/gameLookup.ts,src/ai/knowledge/index.ts,src/ai/knowledge/statFormulas.ts,src/ai/messages.ts,src/ui/chatTurn.ts,src/config/settings.ts
@@ -25,7 +25,7 @@ The context engine turns a live AFNM snapshot into a compact, tiered prompt payl
 
 The `GameContext` payload includes:
 
-- **Core identity** (always present): source, status, screen, location, player name/realm/progress, HP, Qi, droplets, money, favour, injury, party size, calendar, physical stats, social stats, elemental affinities, reputation.
+- **Core identity** (always present): source, status, location, player name/realm/progress, HP, Qi, droplets, money, favour, injury, party size, calendar, physical stats, social stats, elemental affinities, reputation.
 
 - **Equipment** (always present): descriptors are resolved with
   `modAPI.utils.getFullItem()` and include crafting `stats`, combat
@@ -33,13 +33,21 @@ The `GameContext` payload includes:
   `harmonyAugment.type`/`quality`, `attunements`, and `corruption` (including
   extra flames).
 
-- **Combat** (when in combat): enemy names/count, player HP/maxHP, selected nonzero `CombatStatsMap` fields (power, defense, dr, barrier, critchance, school boosts/resistances, etc.), spar state. Unified health values are used directly, without a cultivator-resistance conversion.
+- **Combat** (when in combat): enemy names/count, player HP/maxHP, buffs with stacks, round, the current foe (realm, HP, barrier, buffs), selected nonzero `CombatStatsMap` fields (power, defense, dr, barrier, critchance, school boosts/resistances, etc.), spar state. Unified health values are used directly, without a cultivator-resistance conversion.
 
-- **Crafting** (when crafting): recipe and bars, selected harmony,
-  harmony-specific state, complexity multiplier, native crafting auto-use
+- **Crafting** (when crafting): recipe, Completion and Perfection against the
+  next threshold and cap the game shows (`getBonusAndChance`, `getMaxCompletion`,
+  `getMaxPerfection`, cap-raising buffs included; labelled first threshold when the
+  helpers are missing), stability against its maximum less the penalty, condition and the forecast the game shows, buffs,
+  selected harmony and its state (sublime crafts only; other crafts store an unused
+  default), complexity multiplier, native crafting auto-use
   slots, companion, recommendations, and full crafting stats.
   The generic stat map preserves the four 0.7.17 cost reduction/penalty fields;
   harmony identifiers include Captivating Cadence and Returning Cycle.
+
+- **Harmonies**: names and complexity multipliers from
+  `gameData.harmonyConfigs`, used by the crafting knowledge block. Realm and
+  rarity names come from `realmToName`/`rarityToName`, with the raw id as fallback.
 
 - **Research**: current material queue, remaining/discovered recipes, progress,
   material-return state, and installed harmony glyphs.
@@ -52,7 +60,8 @@ The `GameContext` payload includes:
   difficulty, blessings/curses/rewards, and per-delve progression. The removed
   floor/max-floor assumption is not used.
 
-- **Inventory**: item names and stack counts (up to 50 items).
+- **Inventory**: item names and stack counts (up to 50 items); the prompt states
+  how many carried stacks were left out.
 
 - **Techniques**: known combat technique names.
 
@@ -121,11 +130,9 @@ Item sources index static shops/vaults, monster drops, and recipe outputs when
 available. They are partial listings, not guarantees of current availability.
 No action, save/load, reward, purchase, or gameplay mutation is exposed.
 
-Verification is partial: source-only real-data probes covered nine registries
-and eleven search/get pairs in AFNM 0.7.17. Quest/location initialization did not
-complete outside the game, and in-game translation/resolver and real shop/vault
-behavior remain mocked-only. The provider protocol smoke uses synthetic data;
-it does not close those runtime gaps. No live in-game test was run for 0.11.0.
+`bun run runtime:lookup-check` samples every populated category, including quests,
+locations, translation and shop/vault sources, against the real game renderer.
+[Live Game Testing](LIVE_GAME_TESTING.md) lists what it covers and what it does not.
 
 ## Tiered Game State Formatting
 
@@ -157,7 +164,7 @@ Knowledge files live in `src/ai/knowledge/`:
 - `gameOverview.ts` -- always included. AFNM overview, core loop, key concepts.
 - `statFormulas.ts` -- verified stat names and calculation boundaries, not a formula calculator. Included alongside the primary status-driven block.
 - `combatKnowledge.ts` -- primary when `status === 'InCombat'`. Schools, damage types, tactical principles.
-- `craftingKnowledge.ts` -- primary when `status === 'Crafting'`. Techniques, harmony minigames, synergies.
+- `craftingKnowledge.ts` -- primary when `status === 'Crafting'`. Techniques, harmony minigames, synergies. Harmony complexities come from the running game (including modded harmonies); the static list is a fallback.
 - `cultivationKnowledge.ts` -- primary when idle/event. Realms, progression, strategy.
 
 The `selectKnowledge()` function uses a budget-based `tryAdd()` approach: primary knowledge first, then stat formulas, then complementary blocks if budget allows. This prevents knowledge from crowding out conversation history.

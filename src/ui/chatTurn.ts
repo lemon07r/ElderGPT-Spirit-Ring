@@ -1,9 +1,9 @@
 import { AIClient } from '../ai/client';
 import { runAgentTurn } from '../ai/agent';
-import { compactConversation, needsCompaction } from '../ai/compaction';
+import { compactConversation, MIN_MESSAGES_FOR_COMPACTION, needsCompaction } from '../ai/compaction';
 import { selectKnowledge } from '../ai/knowledge';
 import { buildApiMessages } from '../ai/messages';
-import { getStaticModelLimits } from '../ai/modelLimits';
+import { detectModelLimits, getKnownModelLimits } from '../ai/modelLimits';
 import { estimateTokens } from '../ai/tokenEstimator';
 import { readSettingsSnapshot } from '../config/settings';
 import { extractContext, formatGameState, getSystemPrompt } from '../integration/contextEngine';
@@ -58,7 +58,13 @@ export async function sendChatTurn(prompt?: string, externalSignal?: AbortSignal
   const sessionId = readChatSessionSnapshot().sessionId;
   const settings = readSettingsSnapshot();
   const context = extractContext(readGameStateSnapshot());
-  const contextWindow = settings.contextLimitTokens ?? getStaticModelLimits(settings.modelId).contextWindow;
+  let messages = readChatSessionSnapshot().messages;
+  const connection = [settings.apiUrl, settings.modelId, settings.apiKey, settings.provider] as const;
+  const contextWindow = settings.contextLimitTokens ?? getKnownModelLimits(...connection).contextWindow;
+  // Compaction is the first thing that needs the real window; have it ready by the next turn.
+  if (settings.contextLimitTokens === null && messages.length >= MIN_MESSAGES_FOR_COMPACTION - 2) {
+    void detectModelLimits(...connection);
+  }
   const outputReserve = settings.outputLimitTokens ?? 2048;
   const knowledge = selectKnowledge(context, Math.floor(contextWindow * 0.3));
   const systemContent = getSystemPrompt(settings.persona, settings.customPrompt, knowledge, settings.memoryNotes);
@@ -72,7 +78,6 @@ export async function sendChatTurn(prompt?: string, externalSignal?: AbortSignal
     maxOutputTokens: settings.outputLimitTokens ?? undefined,
     temperature: settings.temperature,
   });
-  let messages = readChatSessionSnapshot().messages;
   const needsTitle = settings.autoTitle && messages.filter((message) => message.role === 'user').length === 1;
   try {
     if (needsCompaction(estimateTokens(systemContent) + estimateTokens(gameState), messages, contextWindow, outputReserve,

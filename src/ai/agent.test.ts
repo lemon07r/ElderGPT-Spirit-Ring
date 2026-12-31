@@ -308,3 +308,40 @@ describe('bounded advisor agent', () => {
     }
   });
 });
+
+test('a reply cut off at the output limit tells the player which setting to raise', async () => {
+  const originalFetch = global.fetch;
+  try {
+    for (const [provider, body] of [
+      ['openai', { choices: [{ finish_reason: 'length', message: { content: 'Half an ans' } }] }],
+      ['anthropic', { stop_reason: 'max_tokens', content: [{ type: 'text', text: 'Half an ans' }] }],
+    ] as const) {
+      global.fetch = jest.fn().mockResolvedValue(Response.json(body));
+      const client = new AIClient({ url: 'http://localhost:1234', apiKey: '', provider });
+      const result = await runAgentTurn(client, history, { gameLookups: false });
+      expect(result).toMatchObject({ text: 'Half an ans', notice: expect.stringContaining('Raise Max Output') });
+      expect(result.error).toBeUndefined();
+    }
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
+test.each(['openai', 'anthropic'] as const)('%s: a lookup or note request cut off at the output limit is not executed', async (provider) => {
+  const originalFetch = global.fetch;
+  const runTool = jest.spyOn(tools, 'runTool');
+  try {
+    const events = provider === 'openai'
+      ? [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'n', function: { name: 'save_note', arguments: '{"text":"Never sell' } }] } }] }, { choices: [{ delta: {}, finish_reason: 'length' }] }]
+      : [{ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'n', name: 'save_note', input: {} } }, { type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: '{"text":"Never sell' } }, { type: 'message_delta', delta: { stop_reason: 'max_tokens' } }];
+    global.fetch = jest.fn(async () => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''))) as unknown as typeof fetch;
+    const client = new AIClient({ url: 'http://localhost:1234', apiKey: '', provider, modelId: `cut-${provider}` });
+    const result = await runAgentTurn(client, history, { gameLookups: true, toolDependencies: deps, onChunk: jest.fn() });
+    expect(runTool).not.toHaveBeenCalled();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(result.notice).toContain('output limit');
+  } finally {
+    global.fetch = originalFetch;
+    runTool.mockRestore();
+  }
+});

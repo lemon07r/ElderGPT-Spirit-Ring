@@ -3,10 +3,10 @@ title: AI Client
 status: active
 authoritative: true
 owner: eldergpt-maintainers
-last_verified: 2026-12-03
+last_verified: 2026-12-31
 source_of_truth: src/ai/client.ts + src/ai/agent.ts + src/ai/messages.ts + src/ai/tools.ts + src/ai/usage.ts + src/ai/compaction.ts
 review_cycle_days: 30
-related_files: src/ai/client.ts,src/ai/agent.ts,src/ai/messages.ts,src/ai/tools.ts,src/ai/usage.ts,src/ai/modelLimits.ts,src/ai/compaction.ts,src/ui/chatTurn.ts,src/integration/gameLookup.ts,src/config/settings.ts
+related_files: src/ai/client.ts,src/ai/connectionHelp.ts,src/ai/agent.ts,src/ai/messages.ts,src/ai/tools.ts,src/ai/usage.ts,src/ai/modelLimits.ts,src/ai/compaction.ts,src/ui/chatTurn.ts,src/integration/gameLookup.ts,src/config/settings.ts
 ---
 
 # AI Client
@@ -19,7 +19,7 @@ requests remain tool-free. No API key or provider is bundled.
 
 ### OpenAI-compatible (default)
 
-- Endpoint shape: normalizes a base URL or full `/v1/chat/completions` URL into the final endpoint; prepends `https://` (or `http://` for loopback hosts) when omitted, normalizes OpenRouter base paths (`/`, `/api`, `/v1`) to `/api/v1/chat/completions`, and swaps `/messages` to `/chat/completions` when provider is `openai`
+- Endpoint shape: normalizes a base URL or full `/v1/chat/completions` URL into the final endpoint; prepends `https://` (or `http://` for loopback, private-network and `.local` hosts) when omitted, completes versioned bases (`/v1`, `/api/paas/v4`, `/v1beta/openai`) and a pasted `/v1/models`, normalizes OpenRouter base paths (`/`, `/api`, `/v1`) to `/api/v1/chat/completions`, and swaps `/messages` to `/chat/completions` when provider is `openai`
 - Auth: optional `Authorization: Bearer <key>` header
 - Payload: `model`, `messages`, optional `temperature` and `max_tokens`
 - Response text: string or text-part arrays in `choices[0].message.content`
@@ -30,7 +30,7 @@ requests remain tool-free. No API key or provider is bundled.
 
 ### Anthropic
 
-- Endpoint shape: normalizes a base URL or full `/v1/messages` URL into the final endpoint; also handles `/anthropic`-suffixed proxy paths, OpenRouter `/api/v1/messages` paths, and swaps `/chat/completions` to `/messages` when provider is `anthropic`
+- Endpoint shape: normalizes a base URL or full `/v1/messages` URL into the final endpoint; completes `/anthropic` bases with `/v1/messages` as the Anthropic SDK does, handles OpenRouter `/api/v1/messages` paths, and swaps `/chat/completions` to `/messages` when provider is `anthropic`
 - Auth: `x-api-key` header + `anthropic-version: 2023-06-01` header
 - Payload: `model`, alternating non-system `messages`, top-level `system` text
   blocks, `max_tokens`, and optional `temperature`
@@ -44,13 +44,25 @@ requests remain tool-free. No API key or provider is bundled.
 - Default model fallback: `kimi-k2.5` when no model ID is configured
 - Timeout: 10--999 seconds, default 30; `requestTimeoutSeconds` in settings,
   `timeoutMs` in the client
-- Result: `{ text, error?, stopped?, usage?, toolCalls? }`; HTTP failures also
+- Result: `{ text, error?, errorDetail?, stopped?, truncated?, usage?, toolCalls? }`; HTTP failures also
   expose status/error text to the loop for capability fallback, not persistence
 - Constructor: legacy `(url, apiKey, modelId)` or `AIClientOptions` including
   provider, timeout, output cap, and optional temperature
 - `max_tokens`: sent for Anthropic always (defaults to 4096). For OpenAI-compatible, sent only when `maxOutputTokens` is explicitly configured.
 - `testConnection(signal?)`: non-streaming `chat()` probe returning `{ ok, latencyMs, endpoint, error?, status? }` with redacted errors for Settings verification.
 - Error handling: extracts OpenAI `error.metadata.raw` upstream details when present, turns HTML error pages (e.g., wrong endpoint URL) into concise `HTTP <status>` diagnostics, and hints when an SSE stream ends without any provider-matching events.
+- Failure hints: `connectionHelp.ts` appends one thing to check (key, credit, model
+  ID, URL, timeout, unreachable server, conversation too long) to the provider's own
+  reason. `errorDetail` is that text without the in-universe wrapper. The reason is
+  redacted before the hint is added, and every value the hint quotes (host, path,
+  model ID) is redacted too, including a recognisable key pasted as the Model ID.
+- HTTP 200 with an `error`, without a message in `choices`, or with empty Anthropic
+  `content` and no `stop_reason` is an error, not an empty reply: LM
+  Studio answers unknown paths that way and web pages also return 200. A JSON reply
+  to a streaming request is read as one document.
+- `truncated` marks `finish_reason: length` / `stop_reason: max_tokens`; the agent
+  turns it into a UI-only notice naming Max Output. Truncated replies never return
+  tool calls.
 
 ## Reliability, Stop, And Retry
 
@@ -61,7 +73,8 @@ requests remain tool-free. No API key or provider is bundled.
 - Non-streaming timeout is the total request budget, including body reads,
   retries, and backoff. Stop aborts promptly; partial visible text is preserved
   with `stopped: true`, not mislabeled as a connection error.
-- Retry network failures and HTTP 429/500/502/503/504 at most twice, with 1s/3s
+- Retry network failures and HTTP 429/500/502/503/504 at most twice (never for
+  proactive hints, which pass `maxRetries: 0`), with 1s/3s
   backoff. Honor valid `Retry-After` delays up to 10s. Do not retry a stream once
   response bytes have arrived (avoids duplicated text/tool execution).
 - OpenAI HTTP 400 fallbacks: switch unsupported `max_tokens` to
@@ -71,7 +84,7 @@ requests remain tool-free. No API key or provider is bundled.
 - Error text is returned in-universe with `error: true`. UI Retry rewinds to the
   last player turn and runs the same Send pipeline, without duplicating it.
 - Returned error text and `apiError` redact every exact occurrence of the
-  configured key, including `Bearer <key>` echoes in JSON/plain-text errors.
+  configured key, in any letter case, including `Bearer <key>` echoes in JSON/plain-text errors.
 - Streaming requires a completion marker: OpenAI `finish_reason` or `[DONE]`;
   Anthropic `message_stop` or `message_delta.delta.stop_reason`. EOF without one
   returns `error: true` while preserving partial text. Failed/stopped responses
@@ -116,7 +129,7 @@ Definitions/dispatch live in `src/ai/tools.ts`; all game-shape reads live in
 
 | Tool | Behavior |
 | --- | --- |
-| `search_game_data` | Key/display-name ranking, optional category, up to 20 matches |
+| `search_game_data` | Key/display-name ranking, then all query words in any order, optional category, up to 20 matches |
 | `get_game_entry` | Exact key/display-name lookup, compact authored details, partial static item sources |
 | `get_player_details` | Carried/storage inventory with resolved stats, known combat/crafting techniques |
 | `save_note` | Global standing preference, only on the player's explicit request |
@@ -126,7 +139,7 @@ note (same ID/text/creation time), without a settings write, even at the cap.
 Retry after saving a note and then failing therefore cannot duplicate it.
 
 Every dispatcher path catches errors. Results are bounded to 8,000 characters;
-entries to about 6,000. Serialization drops functions, React elements,
+entries to about 6,000, as compact JSON. Serialization drops functions, React elements,
 cycles, and presentation/media fields. Traversal uses cumulative 1,500-node,
 1,500-property, and character budgets, plus depth/array limits; primitives and
 skipped properties count too. Enumeration stops on exhaustion, before a bounded
@@ -178,7 +191,7 @@ usage cannot hide a large follow-up. Missing usage falls back to estimation.
 
 Three-tier detection strategy:
 
-1. **Dynamic API probing** -- runs on settings change (debounced). OpenRouter via `GET https://openrouter.ai/api/v1/models` (cached in-memory for the session). Anthropic via `GET /v1/models` (returns `max_input_tokens`, `max_tokens`). LM Studio via `GET /api/v0/models` (returns `max_context_length`). Ollama via `POST /api/show` (returns `{arch}.context_length`). Local LM Studio/Ollama probes are skipped for known cloud hosts.
+1. **Dynamic API probing** -- runs on settings change (debounced), and in the background from `chatTurn.ts` once a chat nears compaction length without a context override; Send never waits for it. Results are kept per provider/URL/model/key, so a corrected key probes again. A blank URL is never probed, and the Anthropic probe refuses redirects, so the key only goes to the configured host. OpenRouter via `GET https://openrouter.ai/api/v1/models` (cached in-memory for the session). Anthropic via `GET /v1/models` (returns `max_input_tokens`, `max_tokens`). LM Studio via `GET /api/v0/models` (returns `max_context_length`). Ollama via `POST /api/show` (returns `{arch}.context_length`). Local LM Studio/Ollama probes are skipped for known cloud hosts.
 2. **Static fallback table** -- keyed by model ID with longest-prefix matching after stripping any `provider/` prefix and OpenRouter `:tag` suffix (`:free`, `:exacto`, `:nitro`, `:online`, `:batch`, `:tee`, `:thinking`). Covers GPT-4o/4.1/5.4, Claude 3/3.5/4/4.5/4.6/5/5.5, Gemini 2.5/3/3.5/3.8, Llama 3.x, Qwen 2.5/3/3.5, Gemma 2/3, DeepSeek, Mistral, Kimi, GLM 4/5/5.1/5.3/z1.
 3. **Safe defaults** -- `contextWindow: 32768`, `maxOutput: 4096`.
 
@@ -194,8 +207,8 @@ Anchored iterative summarization based on Factory Droid's approach:
 - **Process**: keep last 6 messages verbatim, summarize everything before that into a structured summary with sections (Session Context, Key Advice Given, Player Decisions, Unresolved).
 - **Iterative**: if a prior summary exists, merge new messages into it rather than regenerating from scratch.
 - **Summary message**: inserted as a `system`-role message, rendered in the chat UI as a centered divider.
-- **Compaction call**: same configured endpoint, tool-free and state-free; failed
-  or stopped summaries leave history unchanged.
+- **Compaction call**: same configured endpoint, tool-free and state-free; failed,
+  empty, cut-off or stopped summaries leave history unchanged.
 
 ## Token Estimation (`src/ai/tokenEstimator.ts`)
 

@@ -1,4 +1,5 @@
 import type { ApiProvider } from '../config/settings';
+import { connectionHint, isPrivateHost } from './connectionHelp';
 import { buildApiMessages } from './messages';
 import { UsageTracker, type TokenUsage } from './usage';
 import type { ToolDefinition } from './tools';
@@ -24,10 +25,14 @@ export interface ChatResult {
   text: string;
   error?: true;
   stopped?: true;
+  /** The provider cut the reply off at its output limit. */
+  truncated?: true;
   usage?: TokenUsage;
   toolCalls?: ToolCall[];
   apiStatus?: number;
   apiError?: string;
+  /** What went wrong and what to try, without the in-universe wrapper. */
+  errorDetail?: string;
 }
 
 export interface ChatRequestOptions {
@@ -38,6 +43,8 @@ export interface ChatRequestOptions {
   toolChoice?: 'none';
   cacheHistoryIndex?: number;
   allowEmpty?: boolean;
+  /** Extra attempts after a network failure or a transient status. */
+  maxRetries?: number;
 }
 
 export function parseToolArguments(json: string): Record<string, unknown> {
@@ -62,6 +69,7 @@ const ANTHROPIC_API_VERSION = '2023-06-01';
 
 type OpenAIChatResponse = {
   choices?: Array<{
+    finish_reason?: string | null;
     message?: {
       tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }>;
       content?:
@@ -72,13 +80,6 @@ type OpenAIChatResponse = {
           }>;
     };
   }>;
-  error?: {
-    message?: string;
-    metadata?: {
-      raw?: string;
-      provider_name?: string;
-    };
-  };
 };
 
 type AnthropicChatResponse = {
@@ -89,10 +90,7 @@ type AnthropicChatResponse = {
     name?: string;
     input?: unknown;
   }>;
-  error?: {
-    type?: string;
-    message?: string;
-  };
+  stop_reason?: string | null;
 };
 
 function readContentText(
@@ -124,7 +122,7 @@ async function parseResponseJson<T>(response: Response): Promise<T | null> {
   } catch (error) {
     // Invalid/non-JSON API bodies have no structured error, but transport and
     // abort failures must reach the request loop rather than become "...".
-    if (error instanceof SyntaxError) return null;
+    if ((error as Error | null)?.name === 'SyntaxError') return null;
     throw error;
   }
 }
@@ -133,8 +131,9 @@ function ensureUrlScheme(rawUrl: string): string {
   if (/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(rawUrl)) {
     return rawUrl;
   }
-  const isLocal = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?:[:/]|$)/i.test(rawUrl);
-  return `${isLocal ? 'http' : 'https'}://${rawUrl}`;
+  // Home servers rarely have TLS, so https would never connect to them.
+  const host = rawUrl.match(/^(?:\[[^\]]*\]|[^:/?#]*)/)?.[0] ?? '';
+  return `${isPrivateHost(host) ? 'http' : 'https'}://${rawUrl}`;
 }
 
 export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'): string {
@@ -150,6 +149,12 @@ export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'):
     const path = parsed.pathname.replace(/\/+$/, '') || '/';
     const host = parsed.hostname.toLowerCase();
 
+    // OpenRouter has one endpoint per protocol, so model-page and catalog links
+    // pasted from the site resolve to it too.
+    if (host === 'openrouter.ai' || host === 'www.openrouter.ai') {
+      return `https://openrouter.ai/api/v1/${provider === 'anthropic' ? 'messages' : 'chat/completions'}`;
+    }
+
     if (provider === 'anthropic' && path.endsWith('/chat/completions')) {
       parsed.pathname = `${path.slice(0, -'/chat/completions'.length)}/messages`;
       return parsed.toString();
@@ -157,16 +162,6 @@ export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'):
     if (provider === 'openai' && path.endsWith('/messages')) {
       parsed.pathname = `${path.slice(0, -'/messages'.length)}/chat/completions`;
       return parsed.toString();
-    }
-
-    if (host === 'openrouter.ai' || host === 'www.openrouter.ai') {
-      if (host === 'www.openrouter.ai') {
-        parsed.hostname = 'openrouter.ai';
-      }
-      if (path === '/' || path === '/api' || path === '/v1') {
-        parsed.pathname = provider === 'anthropic' ? '/api/v1/messages' : '/api/v1/chat/completions';
-        return parsed.toString();
-      }
     }
 
     if (provider === 'anthropic') {
@@ -177,8 +172,13 @@ export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'):
         parsed.pathname = '/v1/messages';
         return parsed.toString();
       }
-      if (path.endsWith('/v1') || path.endsWith('/anthropic')) {
+      if (path.endsWith('/v1')) {
         parsed.pathname = `${path}/messages`;
+        return parsed.toString();
+      }
+      if (path.endsWith('/anthropic')) {
+        // Anthropic-compatible base URLs follow the SDK, which appends /v1/messages.
+        parsed.pathname = `${path}/v1/messages`;
         return parsed.toString();
       }
       return parsed.toString();
@@ -191,8 +191,10 @@ export function normalizeChatUrl(url: string, provider: ApiProvider = 'openai'):
       parsed.pathname = '/v1/chat/completions';
       return parsed.toString();
     }
-    if (path.endsWith('/v1')) {
-      parsed.pathname = `${path}/chat/completions`;
+    // Versioned bases (/v1, /api/paas/v4, /v1beta/openai), or their model list.
+    const base = path.replace(/\/models$/, '');
+    if (/\/v\d+[a-z\d]*(?:\/openai)?$/i.test(base)) {
+      parsed.pathname = `${base}/chat/completions`;
       return parsed.toString();
     }
     return parsed.toString();
@@ -215,6 +217,38 @@ function extractRawMetadataDetail(raw?: string): string {
   } catch { /* Non-JSON upstream metadata */ }
   return trimmed.slice(0, 300);
 }
+
+/** Providers send `{error: {message}}`, `{error: "..."}`, `{detail: "..."}` or a one-item array of those. */
+function readApiError(body: unknown): { message: string; code?: number } | null {
+  const data = (Array.isArray(body) ? body[0] : body) as Record<string, unknown> | null | undefined;
+  if (!data || typeof data !== 'object') return null;
+  const error = data.error as {
+    message?: unknown; code?: unknown; metadata?: { raw?: string; provider_name?: string };
+  } | string | null | undefined;
+  const fields = typeof error === 'object' ? error : null;
+  const message = [error, fields?.message, data.message, data.detail]
+    .find((value): value is string => typeof value === 'string' && Boolean(value.trim()))?.trim() ?? '';
+  const detail = extractRawMetadataDetail(fields?.metadata?.raw);
+  const providerName = fields?.metadata?.provider_name?.trim();
+  const code = typeof fields?.code === 'number' && fields.code >= 400 ? fields.code : undefined;
+  if (!message && !detail) return null;
+  return {
+    message: message && detail && !message.includes(detail)
+      ? `${message}${providerName ? ` (${providerName})` : ''}: ${detail}`
+      : message || detail,
+    ...(code ? { code } : {}),
+  };
+}
+
+/** An empty reply is fine; a body with no reply in it, or with an error, is not. */
+function hasReply(provider: ApiProvider, data: (OpenAIChatResponse & AnthropicChatResponse & { error?: unknown }) | null): boolean {
+  if (!data || data.error) return false;
+  if (provider === 'anthropic') return Array.isArray(data.content) && Boolean(data.content.length || data.stop_reason);
+  return Array.isArray(data.choices) && Boolean(data.choices[0]?.message);
+}
+
+/** Common provider key shapes, for a key pasted into the wrong field. */
+const KEY_SHAPE = /^(?:(?:sk|gsk|xai|pplx|hf|csk)[-_][\w-]{16,}|AIza[\w-]{20,})$/;
 
 export interface ConnectionTestResult {
   ok: boolean;
@@ -415,30 +449,6 @@ export class AIClient {
     return '';
   }
 
-  private extractErrorMessage(
-    provider: ApiProvider,
-    response: Response,
-    openaiData: OpenAIChatResponse | null,
-    anthropicData: AnthropicChatResponse | null,
-  ): string {
-    if (provider === 'anthropic') {
-      const msg = anthropicData?.error?.message?.trim();
-      if (msg) return msg;
-    } else {
-      const msg = openaiData?.error?.message?.trim();
-      const detail = extractRawMetadataDetail(openaiData?.error?.metadata?.raw);
-      const providerName = openaiData?.error?.metadata?.provider_name?.trim();
-      if (msg) {
-        if (detail && !msg.includes(detail)) {
-          return `${msg}${providerName ? ` (${providerName})` : ''}: ${detail}`;
-        }
-        return msg;
-      }
-      if (detail) return detail;
-    }
-    return `API error: ${response.status}`;
-  }
-
   async testConnection(signal?: AbortSignal): Promise<ConnectionTestResult> {
     const started = Date.now();
     const result = await this.chat(
@@ -451,7 +461,7 @@ export class AIClient {
     }
     const error = result.stopped
       ? 'Request cancelled'
-      : this.redactError(result.apiError ?? result.text);
+      : result.errorDetail ?? result.text;
     return {
       ok: false,
       latencyMs,
@@ -498,6 +508,16 @@ export class AIClient {
     const externalSignal = options.signal;
     const usage = new UsageTracker(this.provider);
     const calls = new Map<number, ToolCall>();
+    let truncated = false;
+    const noteTruncation = (event: unknown) => {
+      const data = event as {
+        stop_reason?: unknown; delta?: { stop_reason?: unknown }; choices?: Array<{ finish_reason?: unknown }>;
+      } | null;
+      const reason = this.provider === 'anthropic'
+        ? data?.stop_reason ?? data?.delta?.stop_reason
+        : data?.choices?.[0]?.finish_reason;
+      if (reason === 'length' || reason === 'max_tokens') truncated = true;
+    };
     const collectCalls = (event: unknown, streaming: boolean) => {
       if (!event || typeof event !== 'object') return;
       const data = event as any;
@@ -525,10 +545,11 @@ export class AIClient {
     const finish = (result: ChatResult): ChatResult => {
       const reported = usage.snapshot();
       return { ...result,
-        ...(result.error ? { text: this.redactError(result.text) } : {}),
         ...(result.apiError ? { apiError: this.redactError(result.apiError) } : {}),
+        ...(truncated && !result.error && !result.stopped ? { truncated: true as const } : {}),
         ...(reported ? { usage: reported } : {}),
-        ...(calls.size && !result.error && !result.stopped ? { toolCalls: [...calls].sort(([a], [b]) => a - b).map(([, call]) => call) } : {}),
+        // A cut-off reply may hold half a call; never hand one out for execution.
+        ...(calls.size && !truncated && !result.error && !result.stopped ? { toolCalls: [...calls].sort(([a], [b]) => a - b).map(([, call]) => call) } : {}),
       };
     };
     const controller = new AbortController();
@@ -572,7 +593,7 @@ export class AIClient {
           checkAbort();
           if (!response.ok) {
             const rawError = await response.text();
-            let data: OpenAIChatResponse & AnthropicChatResponse | null = null;
+            let data: unknown = null;
             try { data = JSON.parse(rawError); } catch { /* Gateways may return plain-text errors. */ }
             const trimmedRaw = rawError.trim();
             const fallbackMessage = /^\s*<(?:!doctype|html)\b/i.test(rawError)
@@ -581,23 +602,35 @@ export class AIClient {
                 ? `${trimmedRaw.slice(0, 500)}…`
                 : trimmedRaw || `API error: ${response.status}`;
             throw new HttpError(
-              data ? this.extractErrorMessage(this.provider, response, data, data) : fallbackMessage,
+              data ? readApiError(data)?.message ?? `API error: ${response.status}` : fallbackMessage,
               response.status,
               retryDelay(response),
             );
           }
-          if (onChunk && response.body) {
+          // A server that ignores `stream` answers with one JSON document.
+          const isJson = /\bapplication\/json\b/i.test(response.headers?.get('Content-Type') ?? '');
+          if (onChunk && response.body && !isJson) {
             await this.readStream(response.body, controller.signal, (bytes) => {
               if (bytes > 0) {
                 receivedByte = true;
                 resetTimeout();
               }
-            }, emit, (event) => { usage.update(event); collectCalls(event, true); });
+            }, emit, (event) => { usage.update(event); collectCalls(event, true); noteTruncation(event); });
           } else {
             const data = await parseResponseJson<OpenAIChatResponse & AnthropicChatResponse>(response);
             checkAbort();
+            // Some servers report failures, or serve a web page, with HTTP 200.
+            if (!hasReply(this.provider, data)) {
+              const reported = readApiError(data);
+              throw new HttpError(
+                reported?.message ?? 'The server answered, but not with a chat reply',
+                reported?.code ?? response.status,
+                null,
+              );
+            }
             usage.update(data);
             collectCalls(data, false);
+            noteTruncation(data);
             const content = this.extractContent(this.provider, data, data) || (options.allowEmpty || calls.size ? '' : '...');
             if (onChunk) emit(content);
             else accumulated = content;
@@ -623,7 +656,7 @@ export class AIClient {
             }
           }
           const transient = !(error instanceof HttpError) || [429, 500, 502, 503, 504].includes(error.status);
-          if (!transient || retries >= 2) throw error;
+          if (!transient || retries >= (options.maxRetries ?? 2)) throw error;
           const delay = error instanceof HttpError ? error.retryAfter : null;
           // Backoff is not stream inactivity; each attempt gets a fresh TTFB budget.
           if (onChunk) globalThis.clearTimeout(timeout);
@@ -637,8 +670,20 @@ export class AIClient {
       const reason = timedOut
         ? `Request timed out after ${this.timeoutMs / 1000} seconds${onChunk ? ' without incoming data' : ''}`
         : error instanceof Error ? error.message : 'Unknown error';
-      const errorText = this.formatError(reason);
-      return finish({ text: accumulated ? `${accumulated}\n\n${errorText}` : errorText, error: true,
+      const hint = connectionHint({
+        reason,
+        status: error instanceof HttpError ? error.status : undefined,
+        timedOut,
+        noResponse: !timedOut && !receivedByte && !(error instanceof HttpError),
+        url: this.url,
+        apiKey: this.apiKey,
+        modelId: this.modelId,
+        redact: (value) => this.redactError(value),
+      });
+      const safeReason = this.redactError(reason);
+      const errorDetail = hint ? `${safeReason.replace(/[.\s]+$/, '')}. ${hint}` : safeReason;
+      const errorText = this.formatError(errorDetail);
+      return finish({ text: accumulated ? `${this.redactError(accumulated)}\n\n${errorText}` : errorText, error: true, errorDetail,
         ...(error instanceof HttpError ? { apiStatus: error.status, apiError: error.message } : {}),
       });
     } finally {
@@ -672,11 +717,15 @@ export class AIClient {
       try { parsed = JSON.parse(data); } catch { return false; }
       onEvent(parsed);
       const obj = parsed as {
-        type?: string; error?: { message?: string };
+        type?: string; error?: unknown;
         delta?: { stop_reason?: string | null };
         choices?: Array<{ finish_reason?: string | null }>;
       } | null;
-      if (obj?.error || obj?.type === 'error') throw new Error(obj.error?.message || 'Stream error');
+      if (obj?.error || obj?.type === 'error') {
+        const reported = readApiError(obj);
+        const message = reported?.message ?? 'Stream error';
+        throw reported?.code ? new HttpError(message, reported.code, null) : new Error(message);
+      }
       if (this.provider === 'anthropic') {
         if (typeof obj?.type === 'string' && (obj.type.startsWith('message_') || obj.type.startsWith('content_block_'))) {
           matchedEvent = true;
@@ -723,9 +772,13 @@ export class AIClient {
   }
 
   private redactError(message: string): string {
-    // Literal replacement also covers Authorization/Bearer echoes, including
-    // keys containing regex metacharacters. An empty configured key is a no-op.
-    return this.apiKey ? message.split(this.apiKey).join('[REDACTED]') : message;
+    // Escaped matching also covers Authorization/Bearer echoes and keys with regex
+    // metacharacters. Case is ignored because URL parsing lowercases a key pasted as host.
+    const secrets = [this.apiKey, KEY_SHAPE.test(this.modelId) ? this.modelId : ''].filter(Boolean);
+    return secrets.reduce(
+      (text, secret) => text.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '[REDACTED]'),
+      message,
+    );
   }
 
   private formatError(message: string): string {

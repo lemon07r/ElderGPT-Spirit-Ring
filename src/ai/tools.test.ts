@@ -74,11 +74,19 @@ describe('provider-neutral read-only tools', () => {
     expect(byKey.label).toBe('Iron Pill (item)');
     expect(byKey.text).toContain('Restore 12 qi.');
     expect(runTool('get_game_entry', { category: 'monsters', key: 'Moss Rat' }, data).ok).toBe(true);
-    expect(runTool('get_game_entry', { category: 'breakthroughs', key: 'bodyForging/Iron Bones' }, data).text).toContain('"strength": 3');
+    expect(runTool('get_game_entry', { category: 'breakthroughs', key: 'bodyForging/Iron Bones' }, data).text).toContain('"strength":3');
     expect(runTool('get_game_entry', { category: 'recipes', key: 'alchemy/Iron Pill Recipe' }, data).ok).toBe(true);
     expect(runTool('search_game_data', { category: 'physical_stats', query: 'eyes' }, data).text).toContain('physical_stats | eyes | eyes');
-    expect(runTool('get_game_entry', { category: 'physical_stats', key: 'eyes' }, data).text).toContain('"percentPerPoint": 1');
+    expect(runTool('get_game_entry', { category: 'physical_stats', key: 'eyes' }, data).text).toContain('"percentPerPoint":1');
     expect(runTool('get_game_entry', { category: 'items', key: 'missing' }, data).text).toContain('search_game_data');
+  });
+
+  test('search finds a name from its words in any order, after exact phrase matches', () => {
+    const data = deps({ items: {
+      a: { name: 'Greater Pill of Iron Skin' }, b: { name: 'Iron Pill' }, c: { name: 'Iron Sword' },
+    } });
+    const lines = runTool('search_game_data', { query: 'iron pill' }, data).text.split('\n').slice(1);
+    expect(lines.map((line) => line.split(' | ')[2])).toEqual(['Iron Pill', 'Greater Pill of Iron Skin']);
   });
 
   test('ambiguous display names require a unique key rather than guessing', () => {
@@ -114,7 +122,7 @@ describe('provider-neutral read-only tools', () => {
     expect(text).toContain('Restore 12 qi.');
     expect(text).toContain('Gain Rot & power.');
     expect(text).toContain(String(value.exact));
-    expect(text).toContain('"zero": 0');
+    expect(text).toContain('"zero":0');
     expect(text).toContain('hp<50 && qi>10');
     expect(text).not.toMatch(/dynamic|self|component|secret.webp|supportImage|spark|noise|Never render/);
     expect(callback).not.toHaveBeenCalled();
@@ -198,7 +206,7 @@ describe('provider-neutral read-only tools', () => {
     expect(result.ok).toBe(true);
     expect(result.text).toContain('Iron Pill x4');
     expect(result.text).toContain('Iron Pill x6 [storage]');
-    expect(result.text).toContain('"qi": 17.5');
+    expect(result.text).toContain('"qi":17.5');
     expect(result.text).toContain('Restore 12 qi.');
     expect(JSON.stringify(snapshot)).toBe(before);
     expect(gameState.readGameStateSnapshot).toHaveBeenCalledTimes(1);
@@ -212,7 +220,7 @@ describe('provider-neutral read-only tools', () => {
     expect(runTool('get_player_details', { section: 'techniques' }, data).text).toContain('Deal 12 damage.');
     const crafting = runTool('get_player_details', { section: 'crafting_techniques' }, data);
     expect(crafting.text).toContain('Known crafting_techniques: Heat');
-    expect(crafting.text).toContain('"poolCost": 2');
+    expect(crafting.text).toContain('"poolCost":2');
   });
 
   test('save_note uses the global notes store and returns its blank, length and cap errors', () => {
